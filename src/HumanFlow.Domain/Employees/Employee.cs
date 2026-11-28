@@ -25,10 +25,6 @@ public sealed class Employee : AuditableEntity, ITenantScoped
 
     // Domicilio
     public string? AddressStreet { get; set; }
-    public string? AddressCity { get; set; }
-    public string? AddressState { get; set; }
-    public string? AddressPostalCode { get; set; }
-    public string? AddressCountry { get; set; }
 
     // Domicilio — referencias a datos maestros de geografía
     public Guid? CountryId { get; set; }

@@ -101,10 +101,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.TaxId).HasMaxLength(50);
             entity.Property(x => x.Nationality).HasMaxLength(100);
             entity.Property(x => x.AddressStreet).HasMaxLength(300);
-            entity.Property(x => x.AddressCity).HasMaxLength(150);
-            entity.Property(x => x.AddressState).HasMaxLength(150);
-            entity.Property(x => x.AddressPostalCode).HasMaxLength(20);
-            entity.Property(x => x.AddressCountry).HasMaxLength(100);
             entity.Ignore(x => x.FullName);
             entity.Ignore(x => x.Initials);
             entity.HasOne<Country>().WithMany()

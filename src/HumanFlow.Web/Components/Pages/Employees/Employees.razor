@@ -349,7 +349,6 @@ else
 
     private string LocationLabel(Employee e)
     {
-        // Prefer FK-resolved master data; fall back to legacy text fields
         if (e.LocalityId.HasValue)
         {
             var loc = _localities.FirstOrDefault(l => l.Id == e.LocalityId);
@@ -367,9 +366,6 @@ else
             if (city is not null)
                 return string.IsNullOrEmpty(city.StateName) ? city.Name : $"{city.Name}, {city.StateName}";
         }
-        // Legacy free-text fallback
-        if (!string.IsNullOrEmpty(e.AddressCity))
-            return string.IsNullOrEmpty(e.AddressState) ? e.AddressCity : $"{e.AddressCity}, {e.AddressState}";
         return "";
     }
 
