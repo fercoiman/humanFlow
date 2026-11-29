@@ -393,6 +393,46 @@ else
                                                         }
                                                     </div>
 
+                                                    @if (app.Status == JobApplicationStatus.Hired)
+                                                    {
+                                                        <div class="hf-termination-panel" style="margin-bottom:1rem">
+                                                            @if (app.HiredEmployeeId is Guid hiredId)
+                                                            {
+                                                                var hiredEmp = _allEmployees.FirstOrDefault(e => e.Id == hiredId);
+                                                                <span class="hf-field-label" style="margin:0">Legajo:</span>
+                                                                <a href="employees/@hiredId">@(hiredEmp?.FullName ?? "ver legajo") @(hiredEmp is null ? "" : $"({hiredEmp.EmployeeNumber})")</a>
+                                                            }
+                                                            else
+                                                            {
+                                                                var sameEmail = SameEmailEmployee(cand);
+                                                                <div style="font-size:.875rem;margin-bottom:.5rem">Candidato contratado sin legajo vinculado.</div>
+                                                                @if (sameEmail is not null)
+                                                                {
+                                                                    <div class="hf-termination-warning" style="margin-bottom:.5rem">
+                                                                        Ya existe el legajo <strong>@sameEmail.FullName (@sameEmail.EmployeeNumber)</strong> con el mismo email. Si es la misma persona, vincúlelo en lugar de crear uno nuevo.
+                                                                    </div>
+                                                                }
+                                                                <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+                                                                    <button class="btn btn-primary btn-sm" @onclick="() => CreateEmployeeFromCandidate(app.Id)">Crear legajo desde el candidato</button>
+                                                                    <span style="font-size:.8125rem;color:var(--color-foreground-muted)">o</span>
+                                                                    <select class="form-select form-select-sm" style="width:auto"
+                                                                            @onchange="e => _hireLinkSelection[app.Id] = e.Value?.ToString() ?? string.Empty">
+                                                                        <option value="">-- Vincular legajo existente --</option>
+                                                                        @foreach (var emp in _allEmployees)
+                                                                        {
+                                                                            <option value="@emp.Id" selected="@(sameEmail?.Id == emp.Id && !_hireLinkSelection.ContainsKey(app.Id))">@emp.FullName (@emp.EmployeeNumber)</option>
+                                                                        }
+                                                                    </select>
+                                                                    <button class="btn-hf-secondary" @onclick="() => LinkHiredEmployee(app.Id, sameEmail?.Id)">Vincular</button>
+                                                                </div>
+                                                                @if (_hireErrorAppId == app.Id && !string.IsNullOrEmpty(_hireError))
+                                                                {
+                                                                    <div class="hf-alert-error" style="margin-top:.5rem">@_hireError</div>
+                                                                }
+                                                            }
+                                                        </div>
+                                                    }
+
                                                     @if (!string.IsNullOrEmpty(cand?.Phone) || !string.IsNullOrEmpty(cand?.LinkedInUrl))
                                                     {
                                                         <div style="margin-bottom:1rem;display:flex;gap:1.5rem;font-size:.875rem">
@@ -710,6 +750,86 @@ else
         _iffError = null;
     }
 
+    // ── Contratación → legajo ─────────────────────────────
+    private readonly Dictionary<Guid, string> _hireLinkSelection = [];
+    private string? _hireError;
+    private Guid? _hireErrorAppId;
+
+    private Employee? SameEmailEmployee(Candidate? cand)
+        => string.IsNullOrWhiteSpace(cand?.Email)
+            ? null
+            : _allEmployees.FirstOrDefault(e => string.Equals(e.Email?.Trim(), cand.Email.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private async Task CreateEmployeeFromCandidate(Guid appId)
+    {
+        _hireError = null;
+        var app = await DbContext.JobApplications.FindAsync(appId);
+        var cand = app is null ? null : _candidateMap.GetValueOrDefault(app.CandidateId);
+        if (app is null || cand is null || app.HiredEmployeeId is not null || app.TenantId != _requisition!.TenantId)
+        {
+            (_hireErrorAppId, _hireError) = (appId, "La postulación ya no está disponible.");
+            return;
+        }
+
+        var employee = new Employee
+        {
+            TenantId       = app.TenantId,
+            EmployeeNumber = await EmployeeNumbers.NextAsync(DbContext, app.TenantId),
+            FirstName      = cand.FirstName.Trim(),
+            LastName       = cand.LastName.Trim(),
+            Email          = string.IsNullOrWhiteSpace(cand.Email) ? null : cand.Email.Trim().ToLowerInvariant(),
+            Phone          = string.IsNullOrWhiteSpace(cand.Phone) ? null : cand.Phone.Trim(),
+            // Borrador: RRHH completa fecha de ingreso, puesto y datos personales en el legajo
+            Status         = EmployeeStatus.Draft,
+            JobPositionId      = _requisition.JobPositionId,
+            OrganizationUnitId = _requisition.OrganizationUnitId
+        };
+        DbContext.Employees.Add(employee);
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = app.TenantId,
+            EmployeeId  = employee.Id,
+            EventType   = EmployeeEventTypes.Created,
+            Title       = "Alta del legajo desde reclutamiento",
+            Description = $"Contratado en la requisición {_requisition.RequisitionNumber} — {_requisition.Title}"
+        });
+        app.HiredEmployeeId = employee.Id;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        Nav.NavigateTo($"/employees/{employee.Id}");
+    }
+
+    private async Task LinkHiredEmployee(Guid appId, Guid? suggestedEmployeeId)
+    {
+        _hireError = null;
+        var selected = _hireLinkSelection.TryGetValue(appId, out var sel) && Guid.TryParse(sel, out var g) ? g : suggestedEmployeeId;
+        if (selected is null)
+        {
+            (_hireErrorAppId, _hireError) = (appId, "Seleccione el legajo a vincular.");
+            return;
+        }
+        var app = await DbContext.JobApplications.FindAsync(appId);
+        var employee = _allEmployees.FirstOrDefault(e => e.Id == selected);
+        if (app is null || employee is null || app.HiredEmployeeId is not null || app.TenantId != employee.TenantId)
+        {
+            (_hireErrorAppId, _hireError) = (appId, "No se pudo vincular la postulación.");
+            return;
+        }
+        app.HiredEmployeeId = employee.Id;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = app.TenantId,
+            EmployeeId  = employee.Id,
+            EventType   = EmployeeEventTypes.ApplicationLinked,
+            Title       = "Postulación vinculada al legajo",
+            Description = $"Contratado en la requisición {_requisition!.RequisitionNumber} — {_requisition.Title}"
+        });
+        await DbContext.SaveChangesAsync();
+        _hireLinkSelection.Remove(appId);
+        await LoadAll();
+    }
+
     private async Task UpdateAppStatus(Guid appId, JobApplicationStatus newStatus)
     {
         var tracked = await DbContext.JobApplications.FindAsync(appId);
@@ -857,18 +977,7 @@ else
         _                                => "Otro"
     };
 
-    private static string AppStatusLabel(JobApplicationStatus s) => s switch
-    {
-        JobApplicationStatus.New        => "Nuevo",
-        JobApplicationStatus.Screening  => "Screening",
-        JobApplicationStatus.Interview  => "Entrevista",
-        JobApplicationStatus.Assessment => "Evaluación",
-        JobApplicationStatus.Offer      => "Oferta",
-        JobApplicationStatus.Hired      => "Contratado",
-        JobApplicationStatus.Rejected   => "Rechazado",
-        JobApplicationStatus.Withdrawn  => "Retirado",
-        _                               => s.ToString()
-    };
+    private static string AppStatusLabel(JobApplicationStatus s) => RecruitmentLabels.ApplicationStatus(s);
 
     private static string AppStatusClass(JobApplicationStatus s) => s switch
     {
@@ -881,24 +990,9 @@ else
         _                               => "hf-badge hf-badge-neutral"
     };
 
-    private static string IntTypeLabel(InterviewType t) => t switch
-    {
-        InterviewType.Phone     => "Telefónica",
-        InterviewType.Video     => "Videoconferencia",
-        InterviewType.InPerson  => "Presencial",
-        InterviewType.Technical => "Técnica",
-        InterviewType.Cultural  => "Cultural",
-        _                       => t.ToString()
-    };
+    private static string IntTypeLabel(InterviewType t) => RecruitmentLabels.InterviewType(t);
 
-    private static string IntStatusLabel(InterviewStatus s) => s switch
-    {
-        InterviewStatus.Scheduled => "Programada",
-        InterviewStatus.Completed => "Completada",
-        InterviewStatus.Cancelled => "Cancelada",
-        InterviewStatus.NoShow    => "No presentó",
-        _                         => s.ToString()
-    };
+    private static string IntStatusLabel(InterviewStatus s) => RecruitmentLabels.InterviewStatus(s);
 
     private static string IntStatusClass(InterviewStatus s) => s switch
     {

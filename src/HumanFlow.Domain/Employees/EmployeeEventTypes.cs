@@ -1,0 +1,10 @@
+namespace HumanFlow.Domain.Employees;
+
+/// <summary>Valores de <see cref="EmployeeEvent.EventType"/>.</summary>
+public static class EmployeeEventTypes
+{
+    public const string Created  = "created";
+    public const string Rehired  = "rehired";
+    public const string Archived = "archived";
+    public const string ApplicationLinked = "application-linked";
+}

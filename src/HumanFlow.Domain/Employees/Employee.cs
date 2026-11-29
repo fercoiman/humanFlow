@@ -1,4 +1,4 @@
-using HumanFlow.Domain.Common;
+﻿using HumanFlow.Domain.Common;
 
 namespace HumanFlow.Domain.Employees;
 
@@ -40,6 +40,13 @@ public sealed class Employee : AuditableEntity, ITenantScoped
     public EmployeeStatus Status { get; set; } = EmployeeStatus.Draft;
     public DateOnly? HireDate { get; set; }
     public DateOnly? TerminationDate { get; set; }
+
+    /// <summary>
+    /// Fecha desde la que se computa la antigüedad. Null = HireDate. En un reingreso puede
+    /// mantenerse la original, reiniciarse o fijarse otra (ver <see cref="RehirePolicy"/>).
+    /// </summary>
+    public DateOnly? SeniorityDate { get; set; }
+    public DateOnly? EffectiveSeniorityDate => SeniorityDate ?? HireDate;
 
     // Puesto actual (desnormalizado desde PositionHistory)
     public Guid? OrganizationUnitId { get; set; }

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using HumanFlow.Domain.Contacts;
 using HumanFlow.Domain.Employees;
@@ -133,6 +133,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.AddressStreet).HasMaxLength(300);
             entity.Ignore(x => x.FullName);
             entity.Ignore(x => x.Initials);
+            entity.Ignore(x => x.EffectiveSeniorityDate);
             entity.HasOne<Country>().WithMany()
                   .HasForeignKey(x => x.CountryId).IsRequired(false);
             entity.HasOne<City>().WithMany()

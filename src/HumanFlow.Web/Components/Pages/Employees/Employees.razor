@@ -290,8 +290,7 @@ else
         if (!Validate()) return;
 
         var tid = await CurrentUser.GetTenantIdAsync();
-        var totalCount = await DbContext.Employees.CountAsync(e => e.TenantId == tid);
-        var empNumber = $"EMP-{totalCount + 1:D4}";
+        var empNumber = await EmployeeNumbers.NextAsync(DbContext, tid);
 
         var jobPositionId = ToGuid(_nf.JobPositionId);
         var orgUnitId = ToGuid(_nf.OrganizationUnitId);
@@ -311,6 +310,14 @@ else
         };
 
         DbContext.Employees.Add(employee);
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId   = tid,
+            EmployeeId = employee.Id,
+            EventType  = EmployeeEventTypes.Created,
+            Title      = "Alta del legajo",
+            Description = $"Estado inicial: {StatusLabel(employee.Status)}"
+        });
 
         // Create initial position history when there's something to record
         if (_nf.Status == EmployeeStatus.Active && (jobPositionId.HasValue || orgUnitId.HasValue))

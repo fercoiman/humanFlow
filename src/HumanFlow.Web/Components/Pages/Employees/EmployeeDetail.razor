@@ -43,6 +43,10 @@ else
                 {
                     <span>Ingreso: @_employee.HireDate.Value.ToString("dd/MM/yyyy")</span>
                 }
+                @if (_employee.SeniorityDate.HasValue && _employee.SeniorityDate != _employee.HireDate)
+                {
+                    <span>Antigüedad desde: @_employee.SeniorityDate.Value.ToString("dd/MM/yyyy")</span>
+                }
                 @if (!string.IsNullOrEmpty(_currentPositionLabel))
                 {
                     <span>@_currentPositionLabel</span>
@@ -59,6 +63,7 @@ else
     <!-- ── Tabs ───────────────────────────────────────────── -->
     <div class="hf-tabs">
         <button class="hf-tab @(Tab == "personal" ? "active" : "")" @onclick='() => SetTab("personal")'>Datos personales</button>
+        <button class="hf-tab @(Tab == "historial" ? "active" : "")" @onclick='() => SetTab("historial")'>Historial</button>
         <button class="hf-tab @(Tab == "puestos" ? "active" : "")" @onclick='() => SetTab("puestos")'>
             Historial de puestos
             @if (_positions.Count > 0) { <span>&nbsp;(@_positions.Count)</span> }
@@ -77,6 +82,82 @@ else
         </button>
         <button class="hf-tab @(Tab == "salida" ? "active" : "")" @onclick='() => SetTab("salida")'>Desvinculación</button>
     </div>
+
+    <!-- ══ TAB: HISTORIAL ═══════════════════════════════════ -->
+    @if (Tab == "historial")
+    {
+        <div class="hf-section">
+            <div class="hf-section-header">
+                <h2 class="hf-section-title">Historial en la empresa</h2>
+                <select class="form-select form-select-sm" style="width:auto" @bind="_timelineFilter">
+                    <option value="">Todos los eventos</option>
+                    @foreach (var k in Enum.GetValues<TimelineKind>())
+                    {
+                        <option value="@k">@TimelineKindLabel(k)</option>
+                    }
+                </select>
+            </div>
+
+            @{ var visible = _timeline.Where(t => _timelineFilter == "" || t.Kind.ToString() == _timelineFilter).ToList(); }
+            @if (visible.Count == 0)
+            {
+                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+                    No hay eventos registrados.
+                </div>
+            }
+            else
+            {
+                <table class="table table-sm align-middle">
+                    <thead class="table-light">
+                        <tr><th style="width:110px">Fecha</th><th style="width:130px">Tipo</th><th>Evento</th><th>Detalle</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in visible)
+                        {
+                            <tr>
+                                <td style="color:var(--color-foreground-muted)">@t.Date.ToString("dd/MM/yyyy")</td>
+                                <td><span class="@TimelineKindClass(t.Kind)">@TimelineKindLabel(t.Kind)</span></td>
+                                <td>@t.Title</td>
+                                <td style="color:var(--color-foreground-muted);font-size:.875rem">@t.Detail</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.5rem">
+                Los cambios salariales muestran el motivo y la variación respecto del ajuste anterior, en ARS y en USD
+                (al tipo de cambio registrado en cada ajuste). Los montos se ven en Compensaciones.
+            </div>
+
+            <div style="margin-top:1.25rem">
+                <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Vincular postulación</span>
+                @if (_linkableApplications.Count == 0)
+                {
+                    <div style="font-size:.875rem;color:var(--color-foreground-muted)">No hay postulaciones sin legajo para vincular.</div>
+                }
+                else
+                {
+                    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.25rem">
+                        <select class="form-select form-select-sm" style="width:auto;max-width:100%" @bind="_linkAppId">
+                            <option value="">-- Seleccione una postulación --</option>
+                            @foreach (var a in _linkableApplications)
+                            {
+                                <option value="@a.Id">@a.Label</option>
+                            }
+                        </select>
+                        <button class="btn-hf-secondary" disabled="@string.IsNullOrEmpty(_linkAppId)" @onclick="LinkApplication">Vincular</button>
+                    </div>
+                    <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.25rem">
+                        Las marcadas con ★ tienen el mismo email que el legajo.
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(_linkError))
+                {
+                    <div class="hf-alert-error" style="margin-top:.5rem">@_linkError</div>
+                }
+            </div>
+        </div>
+    }
 
     <!-- ══ TAB: DATOS PERSONALES ═══════════════════════════ -->
     @if (Tab == "personal")
@@ -716,6 +797,50 @@ else
                                 El legajo pasará a estado Archivado y quedará solo lectura.
                             </span>
                         </div>
+
+                        <div class="hf-termination-panel" style="margin-top:1.25rem">
+                            <h3 class="hf-section-title" style="font-size:1rem">Reingreso</h3>
+                            @if (!_termination.IsEligibleForRehire)
+                            {
+                                <div class="hf-termination-warning">La baja registrada indica que el empleado <strong>no</strong> es elegible para reingreso.</div>
+                            }
+                            <div class="hf-form-grid">
+                                <div>
+                                    <label class="hf-field-label form-label">Fecha de reingreso <span style="color:var(--color-destructive)">*</span></label>
+                                    <InputDate TValue="DateOnly" @bind-Value="_rh.RehireDate" class="form-control form-control-sm" />
+                                </div>
+                                <div>
+                                    <label class="hf-field-label form-label">Antigüedad</label>
+                                    <InputSelect TValue="SeniorityOnRehire" @bind-Value="_rh.Option" class="form-select form-select-sm">
+                                        @foreach (var o in Enum.GetValues<SeniorityOnRehire>())
+                                        {
+                                            <option value="@o">@SeniorityOptionLabel(o)</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+                                @if (_rh.Option == SeniorityOnRehire.Custom)
+                                {
+                                    <div>
+                                        <label class="hf-field-label form-label">Antigüedad reconocida desde <span style="color:var(--color-destructive)">*</span></label>
+                                        <InputDate TValue="DateOnly?" @bind-Value="_rh.CustomDate" class="form-control form-control-sm" />
+                                    </div>
+                                }
+                                <div class="hf-form-grid-full" style="font-size:.8125rem;color:var(--color-foreground-muted)">
+                                    @SeniorityPreview()
+                                </div>
+                                <div class="hf-form-grid-full">
+                                    <label class="hf-field-label form-label">Notas</label>
+                                    <textarea class="form-control form-control-sm" rows="2" @bind="_rh.Notes"></textarea>
+                                </div>
+                                @if (!string.IsNullOrEmpty(_rehireError))
+                                {
+                                    <div class="hf-alert-error">@_rehireError</div>
+                                }
+                            </div>
+                            <div class="hf-form-actions" style="margin-top:1rem">
+                                <button class="btn btn-primary btn-sm" @onclick="SaveRehire">Registrar reingreso</button>
+                            </div>
+                        </div>
                     }
                 </div>
             }
@@ -772,7 +897,6 @@ else
             }
         </div>
     }
-}
 
     <!-- ══ TAB: COMPENSACIONES ════════════════════════════ -->
     @if (Tab == "compensaciones")
@@ -993,6 +1117,16 @@ else
     private string? _terminationError;
     private TerminationForm _tf = new();
 
+    // ── Historial / reingreso ────────────────────────────
+    private List<TerminationRecord> _terminations = [];
+    private List<TimelineEntry> _timeline = [];
+    private string _timelineFilter = "";
+    private List<LinkableApplication> _linkableApplications = [];
+    private string _linkAppId = "";
+    private string? _linkError;
+    private RehireForm _rh = new();
+    private string? _rehireError;
+
     // ─────────────────────────────────────────────────────
     protected override async Task OnInitializedAsync() => await LoadAll();
 
@@ -1016,8 +1150,14 @@ else
                 .ThenBy(c => c.FullName)
                 .ToListAsync();
 
-            _termination = await DbContext.TerminationRecords
-                .FirstOrDefaultAsync(t => t.EmployeeId == Id && !t.IsDeleted);
+            // Puede haber varias bajas (reingresos): la vigente es la última, solo si el empleado sigue de baja
+            _terminations = await DbContext.TerminationRecords
+                .Where(t => t.EmployeeId == Id && !t.IsDeleted)
+                .OrderByDescending(t => t.ExitDate)
+                .ToListAsync();
+            _termination = _employee.Status is EmployeeStatus.Terminated or EmployeeStatus.Archived
+                ? _terminations.FirstOrDefault()
+                : null;
 
             _reviews = await DbContext.PerformanceReviews
                 .Where(r => r.EmployeeId == Id && !r.IsDeleted)
@@ -1064,6 +1204,8 @@ else
             _currentUnitLabel = _employee.OrganizationUnitId.HasValue
                 ? _orgUnits.FirstOrDefault(u => u.Id == _employee.OrganizationUnitId)?.Name ?? ""
                 : "";
+
+            await LoadTimeline(tid);
         }
 
         _loading = false;
@@ -1308,6 +1450,19 @@ else
             return;
         }
 
+        // Tras un reingreso, la nueva baja debe ser posterior a él
+        var lastRehire = (await DbContext.EmployeeEvents
+                .Where(e => e.EmployeeId == _employee!.Id && e.EventType == EmployeeEventTypes.Rehired && !e.IsDeleted)
+                .Select(e => e.OccurredAt)
+                .ToListAsync())
+            .Select(o => (DateOnly?)DateOnly.FromDateTime(o.ToLocalTime().DateTime))
+            .Max();
+        if (lastRehire is not null && _tf.ExitDate < lastRehire)
+        {
+            _terminationError = $"La fecha de egreso no puede ser anterior al último reingreso ({lastRehire:dd/MM/yyyy}).";
+            return;
+        }
+
         DbContext.TerminationRecords.Add(new TerminationRecord
         {
             TenantId = _employee!.TenantId,
@@ -1337,6 +1492,7 @@ else
         }
 
         await DbContext.SaveChangesAsync();
+        _tf = new();
         await LoadAll();
     }
 
@@ -1346,9 +1502,172 @@ else
         if (emp is null) return;
         emp.Status = EmployeeStatus.Archived;
         emp.UpdatedAt = DateTimeOffset.UtcNow;
+        AddEvent(EmployeeEventTypes.Archived, "Legajo archivado", null, DateTimeOffset.UtcNow);
         await DbContext.SaveChangesAsync();
         await LoadAll();
     }
+
+    // ── Historial ─────────────────────────────────────────
+    private async Task LoadTimeline(Guid tid)
+    {
+        var apps = await DbContext.JobApplications
+            .Where(a => a.HiredEmployeeId == Id && a.TenantId == tid && !a.IsDeleted)
+            .ToListAsync();
+        var appIds = apps.Select(a => a.Id).ToList();
+        var reqIds = apps.Select(a => a.JobRequisitionId).Distinct().ToList();
+        var reqs = await DbContext.JobRequisitions
+            .Where(r => reqIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, r => $"{r.RequisitionNumber} — {r.Title}");
+        var interviews = await DbContext.Interviews
+            .Where(i => appIds.Contains(i.JobApplicationId) && !i.IsDeleted && i.ScheduledDate != null)
+            .ToListAsync();
+        var events = await DbContext.EmployeeEvents
+            .Where(e => e.EmployeeId == Id && e.TenantId == tid && !e.IsDeleted)
+            .ToListAsync();
+
+        var entries = new List<TimelineEntry>();
+        entries.AddRange(apps.Select(a => new TimelineEntry(a.ApplicationDate, TimelineKind.Application,
+            $"Postulación — {reqs.GetValueOrDefault(a.JobRequisitionId, "requisición")}",
+            $"Estado: {RecruitmentLabels.ApplicationStatus(a.Status)}")));
+        entries.AddRange(interviews.Select(i => new TimelineEntry(i.ScheduledDate!.Value, TimelineKind.Interview,
+            $"Entrevista {RecruitmentLabels.InterviewType(i.Type).ToLowerInvariant()}",
+            RecruitmentLabels.InterviewStatus(i.Status) + (i.Rating is int r ? $" · Calificación {r}/5" : ""))));
+        if (_employee!.HireDate is DateOnly hire)
+            entries.Add(new TimelineEntry(hire, TimelineKind.Hire, "Ingreso a la empresa", null));
+        entries.AddRange(_positions.Select(p => new TimelineEntry(p.StartDate, TimelineKind.Position,
+            $"{ReasonLabel(p.Reason)}: {PositionText(p)}", p.Notes)));
+        entries.AddRange(_reviews.Select(r => new TimelineEntry(r.ReviewDate, TimelineKind.Review,
+            $"Evaluación de desempeño {r.PeriodYear}", RatingLabel(r.OverallRating))));
+        entries.AddRange(events.Select(e => new TimelineEntry(
+            DateOnly.FromDateTime(e.OccurredAt.ToLocalTime().DateTime), TimelineKind.Event, e.Title, e.Description)));
+        entries.AddRange(_terminations.Select(t => new TimelineEntry(t.ExitDate, TimelineKind.Termination,
+            $"Baja — {ExitTypeLabel(t.ExitType)}", t.Reason)));
+
+        var salaries = _salaries.Select(s => new SalaryPoint(
+            s.EffectiveDate, SalaryReasonLabel(s.ChangeReason), s.GrossAmountARS, s.GrossAmountUSD));
+        _timeline = EmployeeTimeline.Build(entries, salaries).ToList();
+
+        // Postulaciones del tenant sin legajo; primero las que tienen el mismo email
+        var email = _employee.Email?.Trim();
+        var candidates = await (from a in DbContext.JobApplications
+                                join c in DbContext.Candidates on a.CandidateId equals c.Id
+                                join r in DbContext.JobRequisitions on a.JobRequisitionId equals r.Id
+                                where a.TenantId == tid && a.HiredEmployeeId == null && !a.IsDeleted
+                                select new { a.Id, c.FirstName, c.LastName, c.Email, a.ApplicationDate, r.RequisitionNumber, r.Title })
+                               .ToListAsync();
+        _linkableApplications = candidates
+            .Select(c => new { c, Match = !string.IsNullOrEmpty(email) && string.Equals(c.Email?.Trim(), email, StringComparison.OrdinalIgnoreCase) })
+            .OrderByDescending(x => x.Match).ThenByDescending(x => x.c.ApplicationDate)
+            .Select(x => new LinkableApplication(x.c.Id,
+                $"{(x.Match ? "★ " : "")}{x.c.FirstName} {x.c.LastName} — {x.c.RequisitionNumber} {x.c.Title} ({x.c.ApplicationDate:dd/MM/yyyy})"))
+            .ToList();
+    }
+
+    private string PositionText(PositionHistory p)
+    {
+        var parts = new[]
+        {
+            _jobPositions.FirstOrDefault(j => j.Id == p.JobPositionId)?.Title,
+            _orgUnits.FirstOrDefault(u => u.Id == p.OrganizationUnitId)?.Name
+        }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+        return parts.Count > 0 ? string.Join(" — ", parts) : "sin puesto asignado";
+    }
+
+    private async Task LinkApplication()
+    {
+        _linkError = null;
+        if (!Guid.TryParse(_linkAppId, out var appId)) return;
+        var app = await DbContext.JobApplications
+            .FirstOrDefaultAsync(a => a.Id == appId && a.TenantId == _employee!.TenantId && !a.IsDeleted);
+        if (app is null || app.HiredEmployeeId is not null)
+        {
+            _linkError = "La postulación ya no está disponible para vincular.";
+            return;
+        }
+        app.HiredEmployeeId = Id;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        var label = _linkableApplications.FirstOrDefault(a => a.Id == appId)?.Label.TrimStart('★', ' ');
+        AddEvent(EmployeeEventTypes.ApplicationLinked, "Postulación vinculada al legajo", label, DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        _linkAppId = "";
+        await LoadAll();
+    }
+
+    // ── Reingreso ─────────────────────────────────────────
+    private string SeniorityPreview()
+    {
+        if (_rh.Option == SeniorityOnRehire.Custom && _rh.CustomDate is null)
+            return "Indique la fecha de antigüedad reconocida.";
+        var date = RehirePolicy.ResolveSeniorityDate(_employee!.EffectiveSeniorityDate, _rh.RehireDate, _rh.Option, _rh.CustomDate);
+        return $"La antigüedad se computará desde el {date:dd/MM/yyyy}.";
+    }
+
+    private async Task SaveRehire()
+    {
+        _rehireError = RehirePolicy.Validate(_rh.RehireDate, _termination?.ExitDate, _rh.Option, _rh.CustomDate);
+        if (_rehireError is not null) return;
+
+        var emp = await DbContext.Employees.FindAsync(_employee!.Id);
+        if (emp is null || emp.Status != EmployeeStatus.Terminated) return;
+
+        var seniority = RehirePolicy.ResolveSeniorityDate(emp.EffectiveSeniorityDate, _rh.RehireDate, _rh.Option, _rh.CustomDate);
+        emp.Status          = EmployeeStatus.Active;
+        emp.TerminationDate = null;
+        emp.SeniorityDate   = seniority;
+        emp.UpdatedAt       = DateTimeOffset.UtcNow;
+
+        var detail = $"Antigüedad reconocida desde {seniority:dd/MM/yyyy} ({SeniorityOptionLabel(_rh.Option).ToLowerInvariant()})."
+                   + (string.IsNullOrWhiteSpace(_rh.Notes) ? "" : $" {_rh.Notes.Trim()}");
+        // Mediodía UTC: la fecha no cambia al convertir a hora local
+        var occurredAt = new DateTimeOffset(_rh.RehireDate.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
+        AddEvent(EmployeeEventTypes.Rehired, "Reingreso", detail, occurredAt);
+
+        await DbContext.SaveChangesAsync();
+        _rh = new();
+        await LoadAll();
+    }
+
+    private void AddEvent(string type, string title, string? description, DateTimeOffset occurredAt)
+        => DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = _employee!.TenantId,
+            EmployeeId  = _employee.Id,
+            EventType   = type,
+            Title       = title,
+            Description = description,
+            OccurredAt  = occurredAt
+        });
+
+    private static string SeniorityOptionLabel(SeniorityOnRehire o) => o switch
+    {
+        SeniorityOnRehire.KeepOriginal => "Mantener la antigüedad original",
+        SeniorityOnRehire.Restart      => "Reiniciar desde el reingreso",
+        SeniorityOnRehire.Custom       => "Reconocer otra fecha",
+        _                              => o.ToString()
+    };
+
+    private static string TimelineKindLabel(TimelineKind k) => k switch
+    {
+        TimelineKind.Application => "Postulación",
+        TimelineKind.Interview   => "Entrevista",
+        TimelineKind.Hire        => "Ingreso",
+        TimelineKind.Event       => "Evento",
+        TimelineKind.Position    => "Puesto",
+        TimelineKind.Salary      => "Salario",
+        TimelineKind.Review      => "Desempeño",
+        TimelineKind.Termination => "Baja",
+        _                        => k.ToString()
+    };
+
+    private static string TimelineKindClass(TimelineKind k) => k switch
+    {
+        TimelineKind.Hire        => "hf-badge hf-badge-success",
+        TimelineKind.Termination => "hf-badge hf-badge-danger",
+        TimelineKind.Salary      => "hf-badge hf-badge-purple",
+        TimelineKind.Application or TimelineKind.Interview => "hf-badge hf-badge-primary",
+        TimelineKind.Review      => "hf-badge hf-badge-warning",
+        _                        => "hf-badge hf-badge-neutral"
+    };
 
     // ── Performance review ────────────────────────────────
     private void ToggleReview(Guid id) =>
@@ -1523,6 +1842,16 @@ else
         public decimal           ExchangeRate     { get; set; }
         public SalaryChangeReason ChangeReason    { get; set; } = SalaryChangeReason.Ingreso;
         public string?           Notes            { get; set; }
+    }
+
+    private sealed record LinkableApplication(Guid Id, string Label);
+
+    private sealed class RehireForm
+    {
+        public DateOnly RehireDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public SeniorityOnRehire Option { get; set; } = SeniorityOnRehire.KeepOriginal;
+        public DateOnly? CustomDate { get; set; }
+        public string? Notes { get; set; }
     }
 
     private sealed class TerminationForm
