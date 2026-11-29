@@ -4,6 +4,7 @@
 @using System.Text.RegularExpressions
 @using HumanFlow.Domain.Security
 @using HumanFlow.Domain.Tenancy
+@using HumanFlow.Domain.Labor
 @using HumanFlow.Web.Data
 @using HumanFlow.Web.Security
 @using Microsoft.AspNetCore.Identity
@@ -50,6 +51,16 @@
             <div class="col-sm-4">
                 <label class="form-label form-label-sm mb-1">Dominio</label>
                 <input class="form-control form-control-sm" @bind="_create.PrimaryDomain" @bind:event="oninput" placeholder="empresa.humanflow.local" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1">País *</label>
+                <select class="form-select form-select-sm" @bind="_create.CountryCode">
+                    @foreach (var c in TenantCountries.All)
+                    {
+                        <option value="@c.Code">@c.Name</option>
+                    }
+                </select>
+                <div class="text-muted small">Define la legislación laboral (Argentina: LCT 20.744).</div>
             </div>
             <div class="col-sm-4">
                 <label class="form-label form-label-sm mb-1">Almacenamiento</label>
@@ -108,6 +119,7 @@ else
                     <th>Nombre</th>
                     <th>Slug</th>
                     <th>Dominio</th>
+                    <th>País</th>
                     <th>Estado</th>
                     <th>Usuarios</th>
                     <th>Legajos</th>
@@ -123,6 +135,14 @@ else
                             <td><input class="form-control form-control-sm @Err("EditName")" @bind="_edit.Name" @bind:event="oninput" /></td>
                             <td><span class="hf-table-code">@tenant.Slug</span></td>
                             <td><input class="form-control form-control-sm" @bind="_edit.PrimaryDomain" @bind:event="oninput" /></td>
+                            <td>
+                                <select class="form-select form-select-sm" @bind="_edit.CountryCode">
+                                    @foreach (var c in TenantCountries.All)
+                                    {
+                                        <option value="@c.Code">@c.Name</option>
+                                    }
+                                </select>
+                            </td>
                             <td>
                                 <select class="form-select form-select-sm" @bind="_edit.Status">
                                     @foreach (var s in new[] { TenantStatus.Active, TenantStatus.Suspended, TenantStatus.Archived })
@@ -149,6 +169,7 @@ else
                             <td style="font-weight:600">@tenant.Name</td>
                             <td><span class="hf-table-code">@tenant.Slug</span></td>
                             <td style="color:var(--color-foreground-muted)">@tenant.PrimaryDomain</td>
+                            <td>@TenantCountries.NameOf(tenant.CountryCode)</td>
                             <td><span class="@StatusClass(tenant.Status)">@StatusLabel(tenant.Status)</span></td>
                             <td>@_userCounts.GetValueOrDefault(tenant.Id)</td>
                             <td>@_employeeCounts.GetValueOrDefault(tenant.Id)</td>
@@ -251,6 +272,7 @@ else
                 Name          = name,
                 Slug          = slug,
                 PrimaryDomain = string.IsNullOrWhiteSpace(_create.PrimaryDomain) ? null : _create.PrimaryDomain.Trim(),
+                CountryCode   = _create.CountryCode,
                 StorageMode   = TenantStorageMode.SharedDatabase,
                 Status        = TenantStatus.Active
             };
@@ -294,7 +316,7 @@ else
     private void StartEdit(Tenant t)
     {
         _errors.Clear(); _message = null; _create = null;
-        _edit = new EditForm { Id = t.Id, Name = t.Name, PrimaryDomain = t.PrimaryDomain, Status = t.Status };
+        _edit = new EditForm { Id = t.Id, Name = t.Name, PrimaryDomain = t.PrimaryDomain, CountryCode = t.CountryCode ?? LeaveCompliance.Argentina, Status = t.Status };
     }
 
     private async Task SaveEdit()
@@ -309,6 +331,7 @@ else
         var previous = tenant.Status;
         tenant.Name          = _edit.Name.Trim();
         tenant.PrimaryDomain = string.IsNullOrWhiteSpace(_edit.PrimaryDomain) ? null : _edit.PrimaryDomain.Trim();
+        tenant.CountryCode   = _edit.CountryCode;
         tenant.Status        = _edit.Status;
         tenant.UpdatedAt     = DateTimeOffset.UtcNow;
         await DbContext.SaveChangesAsync();
@@ -346,6 +369,7 @@ else
         public string Name { get; set; } = "";
         public string Slug { get; set; } = "";
         public string? PrimaryDomain { get; set; }
+        public string CountryCode { get; set; } = LeaveCompliance.Argentina;
         public bool SeedGeography { get; set; } = true;
         public string? AdminName { get; set; }
         public string? AdminEmail { get; set; }
@@ -358,6 +382,7 @@ else
         public Guid Id { get; set; }
         public string Name { get; set; } = "";
         public string? PrimaryDomain { get; set; }
+        public string CountryCode { get; set; } = LeaveCompliance.Argentina;
         public TenantStatus Status { get; set; }
     }
 }

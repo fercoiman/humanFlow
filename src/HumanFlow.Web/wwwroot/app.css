@@ -1,4 +1,4 @@
-/* ═══════════════════════════════════════════════════════
+﻿/* ═══════════════════════════════════════════════════════
    HumanFlow — Design System
    Style: Data-Dense Dashboard · Font: Plus Jakarta Sans
    Colors: Enterprise Blue #2563EB + Accent Green #059669
@@ -1023,6 +1023,24 @@ a, .btn-link {
   color: var(--color-destructive);
   margin-top: .625rem;
   grid-column: 1 / -1;
+}
+
+.hf-alert-warning {
+  background: var(--color-warning-light);
+  border: 1px solid #FDE68A;
+  border-radius: var(--radius-md);
+  padding: .625rem 1rem;
+  font-size: .875rem;
+  color: #92400E;
+  margin-top: .625rem;
+  grid-column: 1 / -1;
+}
+.hf-alert-warning ul { margin: .25rem 0 .5rem 1.1rem; padding: 0; }
+
+.hf-legal-hint {
+  grid-column: 1 / -1;
+  font-size: .8125rem;
+  color: var(--color-foreground-muted);
 }
 
 /* ─── Form floating overrides ────────────────────────── */

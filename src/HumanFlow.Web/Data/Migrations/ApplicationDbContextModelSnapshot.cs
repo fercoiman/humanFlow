@@ -133,6 +133,9 @@ namespace HumanFlow.Web.Data.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<bool>("HasFamilyDependents")
+                        .HasColumnType("bit");
+
                     b.Property<DateOnly?>("HireDate")
                         .HasColumnType("date");
 
@@ -379,6 +382,10 @@ namespace HumanFlow.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ComplianceNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -387,6 +394,9 @@ namespace HumanFlow.Web.Data.Migrations
 
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ExpectedBirthDate")
+                        .HasColumnType("date");
 
                     b.Property<DateOnly?>("ExpectedReturnDate")
                         .HasColumnType("date");
@@ -397,6 +407,9 @@ namespace HumanFlow.Web.Data.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("Relation")
+                        .HasColumnType("int");
 
                     b.Property<DateOnly?>("ReturnDate")
                         .HasColumnType("date");
@@ -415,6 +428,9 @@ namespace HumanFlow.Web.Data.Migrations
 
                     b.Property<string>("UpdatedByUserId")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("VacationYear")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -1259,6 +1275,10 @@ namespace HumanFlow.Web.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");

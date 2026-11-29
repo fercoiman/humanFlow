@@ -83,6 +83,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.Name).HasMaxLength(200);
             entity.Property(x => x.Slug).HasMaxLength(100);
             entity.Property(x => x.PrimaryDomain).HasMaxLength(255);
+            entity.Property(x => x.CountryCode).HasMaxLength(2);
         });
 
         builder.Entity<PermissionDefinition>(entity =>
@@ -132,6 +133,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             entity.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate });
             entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.ComplianceNote).HasMaxLength(2000);
             entity.HasOne<Employee>().WithMany()
                   .HasForeignKey(x => x.EmployeeId)
                   .OnDelete(DeleteBehavior.Restrict);
