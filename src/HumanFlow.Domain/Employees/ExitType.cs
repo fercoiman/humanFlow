@@ -1,4 +1,4 @@
-namespace HumanFlow.Domain.Employees;
+﻿namespace HumanFlow.Domain.Employees;
 
 public enum ExitType
 {
@@ -7,5 +7,6 @@ public enum ExitType
     Retirement = 3,
     MutualAgreement = 4,
     EndOfContract = 5,
-    Abandonment = 6
+    Abandonment = 6,
+    DismissalForCause = 7
 }

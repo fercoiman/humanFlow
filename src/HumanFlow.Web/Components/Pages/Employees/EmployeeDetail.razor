@@ -1079,6 +1079,17 @@ else
                             <FieldView Label="Fecha de egreso" Value="@_termination.ExitDate.ToString("dd/MM/yyyy")" />
                             <FieldView Label="Tipo de salida" Value="@ExitTypeLabel(_termination.ExitType)" />
                             <FieldView Label="Elegible para reingreso" Value="@(_termination.IsEligibleForRehire ? "Sí" : "No")" />
+                            @if (_termination.NoticeDate is DateOnly nd)
+                            {
+                                <FieldView Label="Notificación" Value="@nd.ToString("dd/MM/yyyy")" />
+                            }
+                            @if (!string.IsNullOrEmpty(_termination.ComplianceNote))
+                            {
+                                <div class="hf-field hf-form-grid-full">
+                                    <span class="hf-field-label">Excepción legal</span>
+                                    <span class="hf-field-value" style="color:var(--color-warning)" title="@_termination.ComplianceNote">⚠ @ComplianceReason(_termination.ComplianceNote)</span>
+                                </div>
+                            }
                             @if (!string.IsNullOrEmpty(_termination.Reason))
                             {
                                 <div class="hf-field hf-form-grid-full">
@@ -1177,6 +1188,10 @@ else
                                 }
                             </InputSelect>
                         </div>
+                        <div>
+                            <label class="hf-field-label form-label">Fecha de notificación (preaviso o renuncia)</label>
+                            <InputDate TValue="DateOnly?" @bind-Value="_tf.NoticeDate" class="form-control form-control-sm" />
+                        </div>
                         <div style="display:flex;align-items:flex-end">
                             <div class="form-check" style="margin-bottom:.25rem">
                                 <input class="form-check-input" type="checkbox" id="chkRehire" @bind="_tf.IsEligibleForRehire" />
@@ -1191,13 +1206,37 @@ else
                             <label class="hf-field-label form-label">Notas de entrevista de salida</label>
                             <textarea class="form-control form-control-sm" rows="3" @bind="_tf.ExitInterviewNotes"></textarea>
                         </div>
+                        @if (_appliesLct && AssessTermination().Info is { Count: > 0 } lctInfo)
+                        {
+                            <div class="hf-legal-hint">
+                                <strong>Ley de Contrato de Trabajo</strong>
+                                <ul style="margin:.25rem 0 0 1.1rem;padding:0">
+                                    @foreach (var i in lctInfo) { <li>@i</li> }
+                                </ul>
+                            </div>
+                        }
+                        @if (_terminationWarnings.Count > 0)
+                        {
+                            <div class="hf-alert-warning">
+                                <strong>Advertencias de la Ley de Contrato de Trabajo</strong>
+                                <ul>
+                                    @foreach (var tw in _terminationWarnings) { <li>@tw</li> }
+                                </ul>
+                                <label class="hf-field-label form-label">Motivo para registrarla igual</label>
+                                <input class="form-control form-control-sm" @bind="_terminationOverrideReason" @bind:event="oninput" />
+                            </div>
+                        }
                         @if (!string.IsNullOrEmpty(_terminationError))
                         {
                             <div class="hf-alert-error">@_terminationError</div>
                         }
                     </div>
                     <div class="hf-form-actions" style="margin-top:1rem">
-                        <button class="btn btn-danger btn-sm" @onclick="SaveTermination">Registrar salida</button>
+                        <button class="btn btn-danger btn-sm" @onclick="() => SaveTermination()">Registrar salida</button>
+                        @if (_terminationWarnings.Count > 0)
+                        {
+                            <button class="btn btn-warning btn-sm" @onclick="() => SaveTermination(force: true)">Registrar igual</button>
+                        }
                     </div>
                 </div>
             }
@@ -1446,6 +1485,8 @@ else
     // ── Form: termination ────────────────────────────────
     private string? _terminationError;
     private TerminationForm _tf = new();
+    private IReadOnlyList<string> _terminationWarnings = [];
+    private string? _terminationOverrideReason;
 
     // ── Historial / reingreso ────────────────────────────
     private List<TerminationRecord> _terminations = [];
@@ -1816,7 +1857,7 @@ else
     }
 
     // ── Termination ───────────────────────────────────────
-    private async Task SaveTermination()
+    private async Task SaveTermination(bool force = false)
     {
         if (!await Authorize(Permissions.EmployeesManage)) return;
         _terminationError = null;
@@ -1838,6 +1879,20 @@ else
             _terminationError = $"La fecha de egreso no puede ser anterior al último reingreso ({lastRehire:dd/MM/yyyy}).";
             return;
         }
+        if (_tf.NoticeDate is DateOnly notice && notice > _tf.ExitDate)
+        {
+            _terminationError = "La fecha de notificación no puede ser posterior al egreso.";
+            return;
+        }
+
+        // Ley laboral: solo advierte; para registrar igual hace falta un motivo
+        _terminationWarnings = AssessTermination().Warnings;
+        if (_terminationWarnings.Count > 0 && !force) return;
+        if (_terminationWarnings.Count > 0 && string.IsNullOrWhiteSpace(_terminationOverrideReason))
+        {
+            _terminationError = "Indique el motivo para registrar la salida a pesar de las advertencias.";
+            return;
+        }
 
         DbContext.TerminationRecords.Add(new TerminationRecord
         {
@@ -1847,7 +1902,9 @@ else
             ExitType = _tf.ExitType,
             Reason = _tf.Reason,
             ExitInterviewNotes = _tf.ExitInterviewNotes,
-            IsEligibleForRehire = _tf.IsEligibleForRehire
+            IsEligibleForRehire = _tf.IsEligibleForRehire,
+            NoticeDate = _tf.NoticeDate,
+            ComplianceNote = ComplianceText(_terminationOverrideReason, _terminationWarnings)
         });
 
         var emp = await DbContext.Employees.FindAsync(_employee.Id);
@@ -1882,6 +1939,8 @@ else
 
         await DbContext.SaveChangesAsync();
         _tf = new();
+        _terminationWarnings = [];
+        _terminationOverrideReason = null;
         await LoadAll();
     }
 
@@ -2281,6 +2340,19 @@ else
                   .Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear))
                   .ToList();
 
+    private TerminationAssessment AssessTermination()
+        => TerminationCompliance.Assess(_tenantCountry, new TerminationContext
+        {
+            ExitType            = _tf.ExitType,
+            ExitDate            = _tf.ExitDate,
+            NoticeDate          = _tf.NoticeDate,
+            SeniorityDate       = _employee!.EffectiveSeniorityDate,
+            EmploymentStart     = EmploymentStart(),
+            IsRehire            = _timeline.Any(t => t.Kind == TimelineKind.Event && t.Title == "Reingreso"),
+            HasFamilyDependents = _employee.HasFamilyDependents,
+            Leaves              = _leaves.Select(l => new TerminationLeave(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.ExpectedBirthDate)).ToList()
+        });
+
     private string VacationBalanceText(int year, Guid? excludeId)
     {
         var entitled = ArgentinaLct.VacationEntitlement(_employee!.EffectiveSeniorityDate, EmploymentStart(), year);
@@ -2579,7 +2651,8 @@ else
     private static string ExitTypeLabel(ExitType e) => e switch
     {
         ExitType.Voluntary      => "Renuncia voluntaria",
-        ExitType.Involuntary    => "Desvinculación involuntaria",
+        ExitType.Involuntary    => "Despido sin justa causa",
+        ExitType.DismissalForCause => "Despido con justa causa",
         ExitType.Retirement     => "Jubilación",
         ExitType.MutualAgreement => "Acuerdo mutuo",
         ExitType.EndOfContract  => "Fin de contrato",
@@ -2697,6 +2770,7 @@ else
         public string? Reason { get; set; }
         public string? ExitInterviewNotes { get; set; }
         public bool IsEligibleForRehire { get; set; } = true;
+        public DateOnly? NoticeDate { get; set; }
     }
 
     private static string RatingClass(ReviewRating r) => r switch

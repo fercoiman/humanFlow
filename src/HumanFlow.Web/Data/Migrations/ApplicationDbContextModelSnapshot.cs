@@ -644,6 +644,10 @@ namespace HumanFlow.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ComplianceNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -668,6 +672,9 @@ namespace HumanFlow.Web.Data.Migrations
 
                     b.Property<bool>("IsEligibleForRehire")
                         .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("NoticeDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)

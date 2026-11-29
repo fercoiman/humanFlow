@@ -250,6 +250,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasIndex(x => x.EmployeeId).IsUnique();
             entity.Property(x => x.Reason).HasMaxLength(1000);
             entity.Property(x => x.ExitInterviewNotes).HasMaxLength(2000);
+            entity.Property(x => x.ComplianceNote).HasMaxLength(2000);
         });
 
         builder.Entity<Contact>(entity =>
