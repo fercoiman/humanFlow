@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using HumanFlow.Domain.Security;
 using HumanFlow.Web.Data;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -15,7 +15,10 @@ public sealed class CurrentUserService(AuthenticationStateProvider authStateProv
     {
         var state  = await authStateProvider.GetAuthenticationStateAsync();
         var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return userId is null ? null : await UserAccess.GetActorAsync(db, userId);
+        if (userId is null) return null;
+        var actor = await UserAccess.GetActorAsync(db, userId);
+        if (actor is not null) db.SetTenant(actor.TenantId);
+        return actor;
     }
 
     /// <summary>Usuario actual con sus permisos, leídos de la base en cada llamada.</summary>
@@ -23,7 +26,10 @@ public sealed class CurrentUserService(AuthenticationStateProvider authStateProv
     {
         var state  = await authStateProvider.GetAuthenticationStateAsync();
         var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return userId is null ? null : await UserAccess.GetAccessAsync(db, userId);
+        if (userId is null) return null;
+        var access = await UserAccess.GetAccessAsync(db, userId);
+        if (access is not null) db.SetTenant(access.Actor.TenantId);
+        return access;
     }
 
     /// <summary>Verificación del lado del servidor antes de cada acción.</summary>

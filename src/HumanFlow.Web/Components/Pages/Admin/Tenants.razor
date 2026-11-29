@@ -1,4 +1,4 @@
-@page "/admin/tenants"
+﻿@page "/admin/tenants"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = HumanFlow.Web.Security.Policies.GlobalAdmin)]
 @rendermode InteractiveServer
 @using System.Text.RegularExpressions
@@ -178,6 +178,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        // Pantalla exclusiva del admin global (policy GlobalAdmin): trabaja sobre todos los tenants
+        DbContext.DisableTenantFilter();
         await Reload();
         _loading = false;
     }
@@ -195,7 +197,11 @@ else
     private async Task<bool> IsGlobalAdminAsync()
     {
         var actor = await CurrentUser.GetAsync();
-        if (actor?.IsGlobalAdmin == true) return true;
+        if (actor?.IsGlobalAdmin == true)
+        {
+            DbContext.DisableTenantFilter();
+            return true;
+        }
         _errors["General"] = "Solo un administrador global puede gestionar tenants.";
         return false;
     }

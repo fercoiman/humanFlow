@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using HumanFlow.Domain.Common;
 using HumanFlow.Domain.Contacts;
 using HumanFlow.Domain.Employees;
 using HumanFlow.Domain.Geography;
@@ -37,6 +38,40 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Locality> Localities => Set<Locality>();
     public DbSet<SalaryHistory> SalaryHistories => Set<SalaryHistory>();
     public DbSet<EmployeeLeave> EmployeeLeaves => Set<EmployeeLeave>();
+
+    // ── Aislamiento por tenant ─────────────────────────────────────────
+    // Cerrado por defecto: sin tenant asignado (Guid.Empty) no se ve ninguna fila de entidades
+    // ITenantScoped. Lo mismo aplica en SQL Server vía Row-Level Security (TenantSessionContextInterceptor).
+
+    /// <summary>Tenant cuyas filas son visibles.</summary>
+    public Guid TenantFilterId { get; private set; }
+
+    /// <summary>Salteo del aislamiento: solo procesos de sistema y pantallas del administrador global.</summary>
+    public bool TenantFilterDisabled { get; private set; }
+
+    public void SetTenant(Guid tenantId)
+    {
+        TenantFilterId = tenantId;
+        TenantFilterDisabled = false;
+    }
+
+    public void DisableTenantFilter() => TenantFilterDisabled = true;
+
+    /// <summary>Saltea el aislamiento hasta liberar el resultado; restaura el estado anterior.</summary>
+    public IDisposable BypassTenantFilter()
+    {
+        var previous = TenantFilterDisabled;
+        TenantFilterDisabled = true;
+        return new RestoreOnDispose(() => TenantFilterDisabled = previous);
+    }
+
+    private sealed class RestoreOnDispose(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    private void ApplyTenantFilter<TEntity>(ModelBuilder builder) where TEntity : class, ITenantScoped
+        => builder.Entity<TEntity>().HasQueryFilter(e => TenantFilterDisabled || e.TenantId == TenantFilterId);
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -275,5 +310,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.Feedback).HasMaxLength(2000);
             entity.Property(x => x.Notes).HasMaxLength(1000);
         });
+
+        // Filtro global por tenant en todas las entidades ITenantScoped
+        var apply = typeof(ApplicationDbContext).GetMethod(nameof(ApplyTenantFilter),
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var type in builder.Model.GetEntityTypes().Select(e => e.ClrType)
+                     .Where(c => typeof(ITenantScoped).IsAssignableFrom(c)).ToList())
+            apply.MakeGenericMethod(type).Invoke(this, [builder]);
     }
 }

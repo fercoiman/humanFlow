@@ -26,6 +26,9 @@ public static class StartupInitializer
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var logger      = scope.ServiceProvider.GetRequiredService<ILogger<ApplicationDbContext>>();
 
+        // Migraciones, seeds y backfills operan sobre todos los tenants
+        db.DisableTenantFilter();
+
         // ── 1. Verificar si la base de datos existe ───────────────────
         bool dbExists;
         try

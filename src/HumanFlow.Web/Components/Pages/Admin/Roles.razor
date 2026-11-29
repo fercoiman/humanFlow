@@ -1,4 +1,4 @@
-@page "/admin/roles"
+﻿@page "/admin/roles"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.UsersAdmin)]
 @rendermode InteractiveServer
 @using HumanFlow.Domain.Security
@@ -157,6 +157,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _actor = await CurrentUser.GetAsync();
+        if (_actor?.IsGlobalAdmin == true) DbContext.DisableTenantFilter(); // el admin global ve todos los tenants
         if (_actor is null) return;
         _tenantId = _actor.TenantId;
         var actor = _actor;
@@ -186,6 +187,7 @@ else
     private async Task<bool> CanManageAsync()
     {
         _actor = await CurrentUser.GetAsync();
+        if (_actor?.IsGlobalAdmin == true) DbContext.DisableTenantFilter(); // el admin global ve todos los tenants
         var ok = _actor is not null && (_actor.IsGlobalAdmin || (_actor.IsTenantAdmin && _actor.TenantId == _tenantId));
         if (!ok) _error = "No tiene permisos para administrar los roles de este tenant.";
         return ok;

@@ -19,6 +19,7 @@ public static class UserAccess
     /// <summary>Permisos otorgados al usuario por sus roles (solo roles vigentes de su tenant).</summary>
     public static async Task<HashSet<string>> GetGrantedPermissionsAsync(ApplicationDbContext db, string userId, CancellationToken ct = default)
     {
+        using var _ = db.BypassTenantFilter();
         var keys = await (from ur in db.UserTenantRoles
                           join r in db.HumanFlowRoles on ur.RoleId equals r.Id
                           join u in db.Users on ur.UserId equals u.Id
@@ -47,6 +48,7 @@ public static class UserAccess
     /// <summary>Datos de autorización del usuario, leídos siempre de la base. Null si no existe, está archivado o su tenant no está activo.</summary>
     public static async Task<UserActor?> GetActorAsync(ApplicationDbContext db, string userId, CancellationToken ct = default)
     {
+        using var _ = db.BypassTenantFilter();
         var user = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId && !u.IsArchived)
             .Select(u => new { u.Id, u.TenantId, u.PlatformRole, u.WorkingTenantId })

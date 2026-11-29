@@ -1,4 +1,4 @@
-@page "/admin/users"
+﻿@page "/admin/users"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.UsersAdmin)]
 @rendermode InteractiveServer
 @using System.Text.RegularExpressions
@@ -251,6 +251,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _actor = await CurrentUser.GetAsync();
+        if (_actor?.IsGlobalAdmin == true) DbContext.DisableTenantFilter(); // el admin global ve todos los tenants
         if (_actor is null) return;
         var actor = _actor;
 
@@ -352,6 +353,7 @@ else
             ClearFeedback();
             // Releer permisos del usuario actual: pudieron cambiar desde que abrió la página
             _actor = await CurrentUser.GetAsync();
+        if (_actor?.IsGlobalAdmin == true) DbContext.DisableTenantFilter(); // el admin global ve todos los tenants
             if (_actor is null || !UserManagementPolicy.CanAccessUsersAdmin(_actor))
             {
                 _errors["General"] = "Ya no tiene permisos para administrar usuarios.";
@@ -503,6 +505,7 @@ else
         _archiveUserId = null;
         ClearFeedback();
         _actor = await CurrentUser.GetAsync();
+        if (_actor?.IsGlobalAdmin == true) DbContext.DisableTenantFilter(); // el admin global ve todos los tenants
         var user = await UserManager.FindByIdAsync(userId);
         if (_actor is null || user is null) return;
 
@@ -528,6 +531,7 @@ else
     {
         ClearFeedback();
         _actor = await CurrentUser.GetAsync();
+        if (_actor?.IsGlobalAdmin == true) DbContext.DisableTenantFilter(); // el admin global ve todos los tenants
         var user = await UserManager.FindByIdAsync(userId);
         if (_actor is null || user is null) return;
         if (!UserManagementPolicy.CanManage(_actor, await LoadManaged(user)))
