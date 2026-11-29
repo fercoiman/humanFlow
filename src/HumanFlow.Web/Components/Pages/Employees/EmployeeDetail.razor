@@ -60,10 +60,58 @@ else
         <span class="@StatusClass(_employee.Status)">@StatusLabel(_employee.Status)</span>
     </div>
 
+    <!-- ── Activación (legajo en Borrador) ───────────────── -->
+    @if (_employee.Status == EmployeeStatus.Draft)
+    {
+        <div class="hf-termination-panel" style="margin-bottom:1rem">
+            <h2 class="hf-section-title" style="font-size:1rem">Activar legajo</h2>
+            <div style="font-size:.875rem;color:var(--color-foreground-muted);margin-bottom:.75rem">
+                El legajo está en Borrador. Al activarlo queda registrado el ingreso y el puesto inicial.
+            </div>
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Fecha de ingreso <span style="color:var(--color-destructive)">*</span></label>
+                    <InputDate TValue="DateOnly?" @bind-Value="_af.HireDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Puesto</label>
+                    <select class="form-select form-select-sm" @bind="_af.JobPositionId">
+                        <option value="">-- Sin puesto --</option>
+                        @foreach (var j in _jobPositions)
+                        {
+                            <option value="@j.Id">@j.Title</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Área</label>
+                    <select class="form-select form-select-sm" @bind="_af.OrganizationUnitId">
+                        <option value="">-- Sin área --</option>
+                        @foreach (var u in _orgUnits)
+                        {
+                            <option value="@u.Id">@u.Name</option>
+                        }
+                    </select>
+                </div>
+                @if (!string.IsNullOrEmpty(_activationError))
+                {
+                    <div class="hf-alert-error hf-form-grid-full">@_activationError</div>
+                }
+            </div>
+            <div class="hf-form-actions" style="margin-top:.75rem">
+                <button class="btn btn-primary btn-sm" @onclick="ActivateEmployee">Activar legajo</button>
+            </div>
+        </div>
+    }
+
     <!-- ── Tabs ───────────────────────────────────────────── -->
     <div class="hf-tabs">
         <button class="hf-tab @(Tab == "personal" ? "active" : "")" @onclick='() => SetTab("personal")'>Datos personales</button>
         <button class="hf-tab @(Tab == "historial" ? "active" : "")" @onclick='() => SetTab("historial")'>Historial</button>
+        <button class="hf-tab @(Tab == "licencias" ? "active" : "")" @onclick='() => SetTab("licencias")'>
+            Licencias
+            @if (_leaves.Count > 0) { <span>&nbsp;(@_leaves.Count)</span> }
+        </button>
         <button class="hf-tab @(Tab == "puestos" ? "active" : "")" @onclick='() => SetTab("puestos")'>
             Historial de puestos
             @if (_positions.Count > 0) { <span>&nbsp;(@_positions.Count)</span> }
@@ -156,6 +204,114 @@ else
                     <div class="hf-alert-error" style="margin-top:.5rem">@_linkError</div>
                 }
             </div>
+        </div>
+    }
+
+    <!-- ══ TAB: LICENCIAS ═══════════════════════════════════ -->
+    @if (Tab == "licencias")
+    {
+        <div class="hf-section">
+            <div class="hf-section-header">
+                <h2 class="hf-section-title">Licencias</h2>
+            </div>
+
+            @{ var openLeave = _leaves.FirstOrDefault(l => l.ReturnDate is null); }
+            @if (_employee.Status == EmployeeStatus.OnLeave && openLeave is not null)
+            {
+                <div class="hf-termination-panel" style="margin-bottom:1rem">
+                    <div style="font-size:.875rem;margin-bottom:.75rem">
+                        De licencia por <strong>@LeaveTypeLabel(openLeave.Type)</strong> desde el @openLeave.StartDate.ToString("dd/MM/yyyy")
+                        @if (openLeave.ExpectedReturnDate is DateOnly exp)
+                        {
+                            <span> · reincorporación prevista el @exp.ToString("dd/MM/yyyy")</span>
+                        }
+                    </div>
+                    <div class="hf-form-grid">
+                        <div>
+                            <label class="hf-field-label form-label">Fecha de reincorporación <span style="color:var(--color-destructive)">*</span></label>
+                            <InputDate TValue="DateOnly" @bind-Value="_returnDate" class="form-control form-control-sm" />
+                        </div>
+                        @if (!string.IsNullOrEmpty(_returnError))
+                        {
+                            <div class="hf-alert-error hf-form-grid-full">@_returnError</div>
+                        }
+                    </div>
+                    <div class="hf-form-actions" style="margin-top:.75rem">
+                        <button class="btn btn-primary btn-sm" @onclick="SaveLeaveReturn">Registrar reincorporación</button>
+                    </div>
+                </div>
+            }
+            else if (_employee.Status == EmployeeStatus.Active)
+            {
+                <div class="hf-termination-panel" style="margin-bottom:1rem">
+                    <h3 class="hf-section-title" style="font-size:1rem">Iniciar licencia</h3>
+                    <div class="hf-form-grid">
+                        <div>
+                            <label class="hf-field-label form-label">Tipo <span style="color:var(--color-destructive)">*</span></label>
+                            <InputSelect TValue="LeaveType" @bind-Value="_lf.Type" class="form-select form-select-sm">
+                                @foreach (var t in Enum.GetValues<LeaveType>())
+                                {
+                                    <option value="@t">@LeaveTypeLabel(t)</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                            <InputDate TValue="DateOnly" @bind-Value="_lf.StartDate" class="form-control form-control-sm" />
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Reincorporación prevista</label>
+                            <InputDate TValue="DateOnly?" @bind-Value="_lf.ExpectedReturnDate" class="form-control form-control-sm" />
+                        </div>
+                        <div class="hf-form-grid-full">
+                            <label class="hf-field-label form-label">Notas</label>
+                            <textarea class="form-control form-control-sm" rows="2" @bind="_lf.Notes"></textarea>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_leaveError))
+                        {
+                            <div class="hf-alert-error hf-form-grid-full">@_leaveError</div>
+                        }
+                    </div>
+                    <div class="hf-form-actions" style="margin-top:.75rem">
+                        <button class="btn btn-primary btn-sm" @onclick="StartLeave">Iniciar licencia</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem;margin-bottom:1rem">
+                    Solo se pueden registrar licencias para empleados activos.
+                </div>
+            }
+
+            @if (_leaves.Count == 0)
+            {
+                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Sin licencias registradas.</div>
+            }
+            else
+            {
+                <table class="table table-sm align-middle">
+                    <thead class="table-light">
+                        <tr><th>Tipo</th><th>Desde</th><th>Reincorporación prevista</th><th>Reincorporación</th><th>Días</th><th>Notas</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in _leaves)
+                        {
+                            <tr>
+                                <td>@LeaveTypeLabel(l.Type)</td>
+                                <td>@l.StartDate.ToString("dd/MM/yyyy")</td>
+                                <td>@(l.ExpectedReturnDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                <td>
+                                    @if (l.ReturnDate is DateOnly r) { @r.ToString("dd/MM/yyyy") }
+                                    else { <span class="hf-badge hf-badge-warning">En curso</span> }
+                                </td>
+                                <td>@LeaveDays(l)</td>
+                                <td style="color:var(--color-foreground-muted);font-size:.875rem">@l.Notes</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
         </div>
     }
 
@@ -1127,6 +1283,15 @@ else
     private RehireForm _rh = new();
     private string? _rehireError;
 
+    // ── Activación / licencias ───────────────────────────
+    private ActivationForm _af = new();
+    private string? _activationError;
+    private List<EmployeeLeave> _leaves = [];
+    private LeaveForm _lf = new();
+    private string? _leaveError;
+    private DateOnly _returnDate = DateOnly.FromDateTime(DateTime.Today);
+    private string? _returnError;
+
     // ─────────────────────────────────────────────────────
     protected override async Task OnInitializedAsync() => await LoadAll();
 
@@ -1204,6 +1369,18 @@ else
             _currentUnitLabel = _employee.OrganizationUnitId.HasValue
                 ? _orgUnits.FirstOrDefault(u => u.Id == _employee.OrganizationUnitId)?.Name ?? ""
                 : "";
+
+            _leaves = await DbContext.EmployeeLeaves
+                .Where(l => l.EmployeeId == Id && l.TenantId == tid && !l.IsDeleted)
+                .OrderByDescending(l => l.StartDate)
+                .ToListAsync();
+            if (_employee.Status == EmployeeStatus.Draft)
+                _af = new ActivationForm
+                {
+                    HireDate           = _employee.HireDate ?? DateOnly.FromDateTime(DateTime.Today),
+                    JobPositionId      = _employee.JobPositionId?.ToString() ?? "",
+                    OrganizationUnitId = _employee.OrganizationUnitId?.ToString() ?? ""
+                };
 
             await LoadTimeline(tid);
         }
@@ -1482,6 +1659,15 @@ else
             emp.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
+        // Una baja durante una licencia la cierra en la fecha de egreso
+        var openLeave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.EmployeeId == _employee.Id && l.ReturnDate == null && !l.IsDeleted);
+        if (openLeave is not null)
+        {
+            openLeave.ReturnDate = _tf.ExitDate > openLeave.StartDate ? _tf.ExitDate : openLeave.StartDate.AddDays(1);
+            openLeave.UpdatedAt  = DateTimeOffset.UtcNow;
+        }
+
         // Close current position history
         var currentPos = await DbContext.PositionHistories
             .FirstOrDefaultAsync(p => p.EmployeeId == _employee.Id && p.EndDate == null);
@@ -1540,6 +1726,14 @@ else
             $"Evaluación de desempeño {r.PeriodYear}", RatingLabel(r.OverallRating))));
         entries.AddRange(events.Select(e => new TimelineEntry(
             DateOnly.FromDateTime(e.OccurredAt.ToLocalTime().DateTime), TimelineKind.Event, e.Title, e.Description)));
+        foreach (var l in _leaves)
+        {
+            entries.Add(new TimelineEntry(l.StartDate, TimelineKind.Leave, $"Inicio de licencia — {LeaveTypeLabel(l.Type)}",
+                l.ExpectedReturnDate is DateOnly exp ? $"Reincorporación prevista: {exp:dd/MM/yyyy}" : l.Notes));
+            if (l.ReturnDate is DateOnly ret)
+                entries.Add(new TimelineEntry(ret, TimelineKind.Leave, $"Reincorporación — {LeaveTypeLabel(l.Type)}",
+                    $"{ret.DayNumber - l.StartDate.DayNumber} días de licencia"));
+        }
         entries.AddRange(_terminations.Select(t => new TimelineEntry(t.ExitDate, TimelineKind.Termination,
             $"Baja — {ExitTypeLabel(t.ExitType)}", t.Reason)));
 
@@ -1638,6 +1832,120 @@ else
             OccurredAt  = occurredAt
         });
 
+    // ── Activación ────────────────────────────────────────
+    private async Task ActivateEmployee()
+    {
+        _activationError = EmploymentLifecycle.ValidateActivation(_employee!.Status, _af.HireDate);
+        if (_activationError is not null) return;
+
+        var emp = await DbContext.Employees.FindAsync(_employee.Id);
+        if (emp is null) return;
+        var hireDate = _af.HireDate!.Value;
+        emp.Status             = EmployeeStatus.Active;
+        emp.HireDate           = hireDate;
+        emp.JobPositionId      = Guid.TryParse(_af.JobPositionId, out var jp) ? jp : null;
+        emp.OrganizationUnitId = Guid.TryParse(_af.OrganizationUnitId, out var ou) ? ou : null;
+        emp.UpdatedAt          = DateTimeOffset.UtcNow;
+
+        var hasOpenPosition = await DbContext.PositionHistories
+            .AnyAsync(p => p.EmployeeId == emp.Id && p.EndDate == null && !p.IsDeleted);
+        if (!hasOpenPosition && (emp.JobPositionId.HasValue || emp.OrganizationUnitId.HasValue))
+        {
+            DbContext.PositionHistories.Add(new PositionHistory
+            {
+                TenantId           = emp.TenantId,
+                EmployeeId         = emp.Id,
+                JobPositionId      = emp.JobPositionId,
+                OrganizationUnitId = emp.OrganizationUnitId,
+                StartDate          = hireDate,
+                Reason             = PositionChangeReason.Hire
+            });
+        }
+
+        AddEvent(EmployeeEventTypes.Activated, "Activación del legajo", $"Ingreso registrado el {hireDate:dd/MM/yyyy}", DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        await LoadAll();
+    }
+
+    // ── Licencias ─────────────────────────────────────────
+    /// <summary>Inicio de la relación laboral vigente: fecha de ingreso o último reingreso.</summary>
+    private DateOnly? EmploymentStart()
+    {
+        var lastRehire = _timeline
+            .Where(t => t.Kind == TimelineKind.Event && t.Title == "Reingreso")
+            .Select(t => (DateOnly?)t.Date)
+            .Max();
+        return lastRehire ?? _employee!.HireDate;
+    }
+
+    private async Task StartLeave()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        _leaveError = EmploymentLifecycle.ValidateLeaveStart(_employee!.Status, _lf.StartDate, _lf.ExpectedReturnDate,
+            EmploymentStart(), today, _leaves.Select(l => (l.StartDate, l.ReturnDate)));
+        if (_leaveError is not null) return;
+
+        var emp = await DbContext.Employees.FindAsync(_employee.Id);
+        if (emp is null) return;
+        DbContext.EmployeeLeaves.Add(new EmployeeLeave
+        {
+            TenantId           = emp.TenantId,
+            EmployeeId         = emp.Id,
+            Type               = _lf.Type,
+            StartDate          = _lf.StartDate,
+            ExpectedReturnDate = _lf.ExpectedReturnDate,
+            Notes              = string.IsNullOrWhiteSpace(_lf.Notes) ? null : _lf.Notes.Trim()
+        });
+        emp.Status    = EmployeeStatus.OnLeave;
+        emp.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _lf = new();
+        await LoadAll();
+    }
+
+    private async Task SaveLeaveReturn()
+    {
+        var leave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.EmployeeId == _employee!.Id && l.ReturnDate == null && !l.IsDeleted);
+        if (leave is null) { _returnError = "No hay una licencia en curso."; return; }
+
+        _returnError = EmploymentLifecycle.ValidateLeaveReturn(_employee!.Status, leave.StartDate, _returnDate,
+            DateOnly.FromDateTime(DateTime.Today));
+        if (_returnError is not null) return;
+
+        var emp = await DbContext.Employees.FindAsync(_employee.Id);
+        if (emp is null) return;
+        leave.ReturnDate = _returnDate;
+        leave.UpdatedAt  = DateTimeOffset.UtcNow;
+        emp.Status       = EmployeeStatus.Active;
+        emp.UpdatedAt    = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _returnDate = DateOnly.FromDateTime(DateTime.Today);
+        await LoadAll();
+    }
+
+    private static string LeaveDays(EmployeeLeave l)
+    {
+        var end = l.ReturnDate ?? DateOnly.FromDateTime(DateTime.Today);
+        var days = end.DayNumber - l.StartDate.DayNumber;
+        return l.ReturnDate is null ? $"{days} (en curso)" : days.ToString();
+    }
+
+    private static string LeaveTypeLabel(LeaveType t) => t switch
+    {
+        LeaveType.Vacation    => "Vacaciones",
+        LeaveType.Sickness    => "Enfermedad",
+        LeaveType.Maternity   => "Maternidad",
+        LeaveType.Paternity   => "Paternidad",
+        LeaveType.Study       => "Examen / estudio",
+        LeaveType.Marriage    => "Matrimonio",
+        LeaveType.Bereavement => "Fallecimiento de familiar",
+        LeaveType.Unpaid      => "Sin goce de haberes",
+        LeaveType.Other       => "Otra",
+        _                     => t.ToString()
+    };
+
+
     private static string SeniorityOptionLabel(SeniorityOnRehire o) => o switch
     {
         SeniorityOnRehire.KeepOriginal => "Mantener la antigüedad original",
@@ -1652,6 +1960,7 @@ else
         TimelineKind.Interview   => "Entrevista",
         TimelineKind.Hire        => "Ingreso",
         TimelineKind.Event       => "Evento",
+        TimelineKind.Leave       => "Licencia",
         TimelineKind.Position    => "Puesto",
         TimelineKind.Salary      => "Salario",
         TimelineKind.Review      => "Desempeño",
@@ -1666,6 +1975,7 @@ else
         TimelineKind.Salary      => "hf-badge hf-badge-purple",
         TimelineKind.Application or TimelineKind.Interview => "hf-badge hf-badge-primary",
         TimelineKind.Review      => "hf-badge hf-badge-warning",
+        TimelineKind.Leave       => "hf-badge hf-badge-warning",
         _                        => "hf-badge hf-badge-neutral"
     };
 
@@ -1845,6 +2155,21 @@ else
     }
 
     private sealed record LinkableApplication(Guid Id, string Label);
+
+    private sealed class ActivationForm
+    {
+        public DateOnly? HireDate { get; set; }
+        public string JobPositionId { get; set; } = "";
+        public string OrganizationUnitId { get; set; } = "";
+    }
+
+    private sealed class LeaveForm
+    {
+        public LeaveType Type { get; set; } = LeaveType.Vacation;
+        public DateOnly StartDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public DateOnly? ExpectedReturnDate { get; set; }
+        public string? Notes { get; set; }
+    }
 
     private sealed class RehireForm
     {

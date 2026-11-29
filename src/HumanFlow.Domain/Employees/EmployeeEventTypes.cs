@@ -4,6 +4,7 @@ namespace HumanFlow.Domain.Employees;
 public static class EmployeeEventTypes
 {
     public const string Created  = "created";
+    public const string Activated = "activated";
     public const string Rehired  = "rehired";
     public const string Archived = "archived";
     public const string ApplicationLinked = "application-linked";

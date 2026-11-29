@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using HumanFlow.Web.Data;
 
@@ -10,11 +10,11 @@ internal sealed class IdentityNoOpEmailSender : IEmailSender<ApplicationUser>
     private readonly IEmailSender emailSender = new NoOpEmailSender();
 
     public Task SendConfirmationLinkAsync(ApplicationUser user, string email, string confirmationLink) =>
-        emailSender.SendEmailAsync(email, "Confirm your email", $"Please confirm your account by <a href='{confirmationLink}'>clicking here</a>.");
+        emailSender.SendEmailAsync(email, "Confirme su email", $"Confirme su cuenta <a href='{confirmationLink}'>haciendo clic aquí</a>.");
 
     public Task SendPasswordResetLinkAsync(ApplicationUser user, string email, string resetLink) =>
-        emailSender.SendEmailAsync(email, "Reset your password", $"Please reset your password by <a href='{resetLink}'>clicking here</a>.");
+        emailSender.SendEmailAsync(email, "Restablecer contraseña", $"Restablezca su contraseña <a href='{resetLink}'>haciendo clic aquí</a>.");
 
     public Task SendPasswordResetCodeAsync(ApplicationUser user, string email, string resetCode) =>
-        emailSender.SendEmailAsync(email, "Reset your password", $"Please reset your password using the following code: {resetCode}");
+        emailSender.SendEmailAsync(email, "Restablecer contraseña", $"Restablezca su contraseña con el siguiente código: {resetCode}");
 }

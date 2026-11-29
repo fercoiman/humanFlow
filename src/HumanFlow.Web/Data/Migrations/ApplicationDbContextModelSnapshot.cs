@@ -373,6 +373,58 @@ namespace HumanFlow.Web.Data.Migrations
                     b.ToTable("EmployeeEvents");
                 });
 
+            modelBuilder.Entity("HumanFlow.Domain.Employees.EmployeeLeave", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ExpectedReturnDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("ReturnDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("TenantId", "EmployeeId", "StartDate");
+
+                    b.ToTable("EmployeeLeaves");
+                });
+
             modelBuilder.Entity("HumanFlow.Domain.Employees.PerformanceReview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1330,6 +1382,19 @@ namespace HumanFlow.Web.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("HumanFlow.Web.Data.EmployeeNumberSequence", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("EmployeeNumberSequences");
+                });
+
             modelBuilder.Entity("HumanFlow.Web.Data.UserTenantRole", b =>
                 {
                     b.Property<string>("UserId")
@@ -1533,6 +1598,15 @@ namespace HumanFlow.Web.Data.Migrations
                         .HasForeignKey("LocalityId");
                 });
 
+            modelBuilder.Entity("HumanFlow.Domain.Employees.EmployeeLeave", b =>
+                {
+                    b.HasOne("HumanFlow.Domain.Employees.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HumanFlow.Domain.Employees.SalaryHistory", b =>
                 {
                     b.HasOne("HumanFlow.Domain.Employees.Employee", null)
@@ -1571,6 +1645,15 @@ namespace HumanFlow.Web.Data.Migrations
                         .HasForeignKey("EmployeeId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("HumanFlow.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("HumanFlow.Web.Data.EmployeeNumberSequence", b =>
+                {
                     b.HasOne("HumanFlow.Domain.Tenancy.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")

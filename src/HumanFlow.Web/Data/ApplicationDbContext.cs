@@ -16,6 +16,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<PermissionDefinition> PermissionDefinitions => Set<PermissionDefinition>();
     public DbSet<Role> HumanFlowRoles => Set<Role>();
     public DbSet<UserTenantRole> UserTenantRoles => Set<UserTenantRole>();
+    public DbSet<EmployeeNumberSequence> EmployeeNumberSequences => Set<EmployeeNumberSequence>();
     public DbSet<OrganizationUnit> OrganizationUnits => Set<OrganizationUnit>();
     public DbSet<JobPosition> JobPositions => Set<JobPosition>();
     public DbSet<Employee> Employees => Set<Employee>();
@@ -34,6 +35,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<City> Cities => Set<City>();
     public DbSet<Locality> Localities => Set<Locality>();
     public DbSet<SalaryHistory> SalaryHistories => Set<SalaryHistory>();
+    public DbSet<EmployeeLeave> EmployeeLeaves => Set<EmployeeLeave>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -75,6 +77,23 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
                   .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Employee>().WithMany()
                   .HasForeignKey(x => x.EmployeeId).IsRequired(false)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeLeave>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate });
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.HasOne<Employee>().WithMany()
+                  .HasForeignKey(x => x.EmployeeId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<EmployeeNumberSequence>(entity =>
+        {
+            entity.HasKey(x => x.TenantId);
+            entity.HasOne<Tenant>().WithMany()
+                  .HasForeignKey(x => x.TenantId)
                   .OnDelete(DeleteBehavior.Restrict);
         });
 

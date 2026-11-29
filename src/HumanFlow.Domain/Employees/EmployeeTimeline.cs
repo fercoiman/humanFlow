@@ -9,10 +9,11 @@ public enum TimelineKind
     Interview   = 2,
     Hire        = 3,
     Event       = 4,
-    Position    = 5,
-    Salary      = 6,
-    Review      = 7,
-    Termination = 8
+    Leave       = 5,
+    Position    = 6,
+    Salary      = 7,
+    Review      = 8,
+    Termination = 9
 }
 
 public sealed record TimelineEntry(DateOnly Date, TimelineKind Kind, string Title, string? Detail);
