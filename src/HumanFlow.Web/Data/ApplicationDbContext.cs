@@ -40,6 +40,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SalaryHistory> SalaryHistories => Set<SalaryHistory>();
     public DbSet<EmployeeLeave> EmployeeLeaves => Set<EmployeeLeave>();
     public DbSet<Holiday> Holidays => Set<Holiday>();
+    public DbSet<TenantLaborSettings> TenantLaborSettings => Set<TenantLaborSettings>();
 
     // ── Aislamiento por tenant ─────────────────────────────────────────
     // Cerrado por defecto: sin tenant asignado (Guid.Empty) no se ve ninguna fila de entidades
@@ -129,6 +130,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasOne<Role>().WithMany()
                   .HasForeignKey(x => x.RoleId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<TenantLaborSettings>(entity =>
+        {
+            entity.HasIndex(x => x.TenantId).IsUnique();
+            entity.Property(x => x.ConventionName).HasMaxLength(200);
+            entity.Property(x => x.SeveranceCap).HasPrecision(18, 2);
         });
 
         builder.Entity<Holiday>(entity =>

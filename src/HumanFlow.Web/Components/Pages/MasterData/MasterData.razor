@@ -55,6 +55,11 @@
             Feriados
         </button>
     </li>
+    <li class="nav-item">
+        <button type="button" class="nav-link @TabClass("convention")" @onclick='()=>SetTab("convention")'>
+            Convenio
+        </button>
+    </li>
 </ul>
 
 @if (_loading)
@@ -394,6 +399,79 @@ else
                         <button class="btn btn-sm btn-danger" @onclick="()=>DeleteCountry(_deleteCountryId!.Value)">Eliminar</button>
                     </div>
                 </div>
+            </div>
+        }
+    }
+
+    @* ── Convenio colectivo ────────────────────────────────────── *@
+    @if (_tab == "convention")
+    {
+        @if (!LeaveCompliance.AppliesArgentineLaw(_tenantCountry))
+        {
+            <p class="text-muted small">Las condiciones de convenio se aplican a las reglas de la Ley de Contrato de Trabajo, que rigen solo para tenants de Argentina.</p>
+        }
+        else
+        {
+            <p class="text-muted small">
+                Condiciones del convenio colectivo o de la empresa que mejoran los mínimos de la LCT. Deje vacío un plazo para usar el de la ley;
+                el convenio nunca puede otorgar menos que la ley.
+            </p>
+            @if (_conventionMessage is not null)
+            {
+                <div class="alert alert-success py-2 small">@_conventionMessage</div>
+            }
+            <div class="hf-add-form mb-3">
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label form-label-sm mb-1">Convenio</label>
+                        <input class="form-control form-control-sm" @bind="_conv.Name" @bind:event="oninput" placeholder="Ej. CCT 130/75 Empleados de Comercio" disabled="@(!Can(Permissions.MasterDataManage))" />
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label form-label-sm mb-1">Período de prueba</label>
+                        <select class="form-select form-select-sm" @bind="_conv.ProbationMonths" disabled="@(!Can(Permissions.MasterDataManage))">
+                            @for (var m = ConventionTerms.MinProbationMonths; m <= ConventionTerms.MaxProbationMonths; m++)
+                            {
+                                <option value="@m">@m meses@(m == ConventionTerms.MinProbationMonths ? " (ley)" : m <= 8 ? " — 6 a 100 trabajadores" : " — hasta 5 trabajadores")</option>
+                            }
+                        </select>
+                        @if (ConventionTerms.ProbationNote(_conv.ProbationMonths) is string note)
+                        {
+                            <div class="text-muted small mt-1">@note</div>
+                        }
+                    </div>
+
+                    <div class="col-12"><strong class="small">Licencias especiales (días corridos)</strong></div>
+                    @foreach (var f in ConventionDayFields)
+                    {
+                        <div class="col-sm-4">
+                            <label class="form-label form-label-sm mb-1">@f.Label</label>
+                            <input type="number" min="@f.Legal" class="form-control form-control-sm" placeholder="Ley: @f.Legal"
+                                   value="@f.Get(_conv)" @onchange="e => f.Set(_conv, ParseInt(e.Value))" disabled="@(!Can(Permissions.MasterDataManage))" />
+                        </div>
+                    }
+
+                    <div class="col-12"><strong class="small">Vacaciones e indemnización</strong></div>
+                    <div class="col-sm-4">
+                        <label class="form-label form-label-sm mb-1">Días de vacaciones adicionales</label>
+                        <input type="number" min="0" class="form-control form-control-sm" @bind="_conv.ExtraVacationDays" disabled="@(!Can(Permissions.MasterDataManage))" />
+                        <div class="text-muted small">Se suman a los del art. 150 (14, 21, 28 o 35).</div>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label form-label-sm mb-1">Tope de indemnización (ARS)</label>
+                        <input type="number" min="0" step="0.01" class="form-control form-control-sm" @bind="_conv.SeveranceCap" disabled="@(!Can(Permissions.MasterDataManage))" />
+                        <div class="text-muted small">3 veces el promedio del convenio (art. 245). Vacío = sin tope.</div>
+                    </div>
+                </div>
+                @foreach (var err in _conventionErrors)
+                {
+                    <div class="hf-alert-error">@err</div>
+                }
+                @if (Can(Permissions.MasterDataManage))
+                {
+                    <div class="mt-3">
+                        <button class="btn btn-sm btn-success" @onclick="SaveConvention">Guardar convenio</button>
+                    </div>
+                }
             </div>
         }
     }
@@ -850,6 +928,11 @@ else
     private Guid?         _deleteHolidayId;
     private string?       _holidayMessage;
 
+    // ── Estado Convenio ───────────────────────────────────────────────
+    private ConventionForm      _conv = new();
+    private List<string>        _conventionErrors = [];
+    private string?             _conventionMessage;
+
     // ── Estado Countries ──────────────────────────────────────────────
     private bool        _showAddCountry;
     private CountryForm _newCountry  = new();
@@ -903,6 +986,7 @@ else
         await LoadLocalities();
         _tenantCountry = await DbContext.Tenants.Where(t => t.Id == _tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
         await LoadHolidays();
+        await LoadConvention();
     }
 
     private async Task LoadHolidays()
@@ -982,6 +1066,81 @@ else
         await LoadHolidays();
     }
 
+    private async Task LoadConvention()
+    {
+        var s = await DbContext.TenantLaborSettings.FirstOrDefaultAsync(x => x.TenantId == _tenantId && !x.IsDeleted);
+        _conv = s is null ? new ConventionForm() : new ConventionForm
+        {
+            Name = s.ConventionName, ProbationMonths = s.ProbationMonths, BirthDays = s.BirthDays, MarriageDays = s.MarriageDays,
+            BereavementCloseDays = s.BereavementCloseDays, BereavementSiblingDays = s.BereavementSiblingDays,
+            StudyDaysPerExam = s.StudyDaysPerExam, StudyDaysPerYear = s.StudyDaysPerYear,
+            ExtraVacationDays = s.ExtraVacationDays, SeveranceCap = s.SeveranceCap
+        };
+    }
+
+    private async Task SaveConvention()
+    {
+        _conventionMessage = null;
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var terms = new ConventionTerms
+        {
+            Name = _conv.Name, ProbationMonths = _conv.ProbationMonths, BirthDays = _conv.BirthDays, MarriageDays = _conv.MarriageDays,
+            BereavementCloseDays = _conv.BereavementCloseDays, BereavementSiblingDays = _conv.BereavementSiblingDays,
+            StudyDaysPerExam = _conv.StudyDaysPerExam, StudyDaysPerYear = _conv.StudyDaysPerYear,
+            ExtraVacationDays = _conv.ExtraVacationDays, SeveranceCap = _conv.SeveranceCap
+        };
+        _conventionErrors = terms.Validate().ToList();
+        if (_conventionErrors.Count > 0) return;
+
+        var s = await DbContext.TenantLaborSettings.FirstOrDefaultAsync(x => x.TenantId == _tenantId && !x.IsDeleted);
+        if (s is null)
+        {
+            s = new TenantLaborSettings { TenantId = _tenantId };
+            DbContext.TenantLaborSettings.Add(s);
+        }
+        s.ConventionName         = string.IsNullOrWhiteSpace(terms.Name) ? null : terms.Name.Trim();
+        s.ProbationMonths        = terms.ProbationMonths;
+        s.BirthDays              = terms.BirthDays;
+        s.MarriageDays           = terms.MarriageDays;
+        s.BereavementCloseDays   = terms.BereavementCloseDays;
+        s.BereavementSiblingDays = terms.BereavementSiblingDays;
+        s.StudyDaysPerExam       = terms.StudyDaysPerExam;
+        s.StudyDaysPerYear       = terms.StudyDaysPerYear;
+        s.ExtraVacationDays      = terms.ExtraVacationDays;
+        s.SeveranceCap           = terms.SeveranceCap;
+        s.UpdatedAt              = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _conventionMessage = "Convenio guardado: las reglas de licencias, período de prueba e indemnización ya lo aplican.";
+    }
+
+    private static int? ParseInt(object? value) => int.TryParse(value?.ToString(), out var n) ? n : null;
+
+    private sealed record ConventionDayField(string Label, int Legal, Func<ConventionForm, int?> Get, Action<ConventionForm, int?> Set);
+
+    private static readonly ConventionDayField[] ConventionDayFields =
+    [
+        new("Nacimiento de hijo", 2, f => f.BirthDays, (f, v) => f.BirthDays = v),
+        new("Matrimonio", 10, f => f.MarriageDays, (f, v) => f.MarriageDays = v),
+        new("Fallecimiento de cónyuge, hijo o padre", 3, f => f.BereavementCloseDays, (f, v) => f.BereavementCloseDays = v),
+        new("Fallecimiento de hermano", 1, f => f.BereavementSiblingDays, (f, v) => f.BereavementSiblingDays = v),
+        new("Examen (por examen)", 2, f => f.StudyDaysPerExam, (f, v) => f.StudyDaysPerExam = v),
+        new("Examen (máximo por año)", 10, f => f.StudyDaysPerYear, (f, v) => f.StudyDaysPerYear = v)
+    ];
+
+    private sealed class ConventionForm
+    {
+        public string? Name { get; set; }
+        public int ProbationMonths { get; set; } = ConventionTerms.MinProbationMonths;
+        public int? BirthDays { get; set; }
+        public int? MarriageDays { get; set; }
+        public int? BereavementCloseDays { get; set; }
+        public int? BereavementSiblingDays { get; set; }
+        public int? StudyDaysPerExam { get; set; }
+        public int? StudyDaysPerYear { get; set; }
+        public int ExtraVacationDays { get; set; }
+        public decimal? SeveranceCap { get; set; }
+    }
+
     private static string HolidayKindLabel(HolidayKind k) => k switch
     {
         HolidayKind.National      => "Feriado nacional",
@@ -1038,6 +1197,8 @@ else
         _showAddLocality = false;
         _showAddHoliday  = false;
         _holidayMessage  = null;
+        _conventionMessage = null;
+        _conventionErrors  = [];
         _editOrgUnitId   = null;
         _editPositionId  = null;
         _editCountryId   = null;

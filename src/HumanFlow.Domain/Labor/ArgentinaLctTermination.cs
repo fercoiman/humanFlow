@@ -1,4 +1,4 @@
-using HumanFlow.Domain.Employees;
+﻿using HumanFlow.Domain.Employees;
 
 namespace HumanFlow.Domain.Labor;
 
@@ -18,6 +18,8 @@ public sealed record TerminationContext
     public bool IsRehire { get; init; }
     public bool HasFamilyDependents { get; init; }
     public IReadOnlyList<TerminationLeave> Leaves { get; init; } = [];
+    /// <summary>Período de prueba del convenio (6 por ley; hasta 8 o 12 según el tamaño de la empresa).</summary>
+    public int ProbationMonths { get; init; } = ConventionTerms.MinProbationMonths;
 }
 
 /// <summary>Información a mostrar y advertencias que requieren motivo para registrar igual.</summary>
@@ -45,7 +47,7 @@ public static class ArgentinaLctTermination
 
     /// <summary>Fin del período de prueba, o null si no corresponde (reingreso o sin fecha de ingreso).</summary>
     public static DateOnly? ProbationEnd(TerminationContext c)
-        => !c.IsRehire && c.EmploymentStart is DateOnly start ? start.AddMonths(ProbationMonths) : null;
+        => !c.IsRehire && c.EmploymentStart is DateOnly start ? start.AddMonths(c.ProbationMonths) : null;
 
     public static bool InProbation(TerminationContext c)
         => ProbationEnd(c) is DateOnly end && c.ExitDate < end;

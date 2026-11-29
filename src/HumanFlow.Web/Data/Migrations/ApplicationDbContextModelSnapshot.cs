@@ -891,6 +891,70 @@ namespace HumanFlow.Web.Data.Migrations
                     b.ToTable("Holidays");
                 });
 
+            modelBuilder.Entity("HumanFlow.Domain.Labor.TenantLaborSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("BereavementCloseDays")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BereavementSiblingDays")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BirthDays")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ConventionName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ExtraVacationDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("MarriageDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProbationMonths")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SeveranceCap")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("StudyDaysPerExam")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StudyDaysPerYear")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("TenantLaborSettings");
+                });
+
             modelBuilder.Entity("HumanFlow.Domain.Organization.JobPosition", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,4 +1,4 @@
-using HumanFlow.Domain.Employees;
+﻿using HumanFlow.Domain.Employees;
 
 namespace HumanFlow.Domain.Labor;
 
@@ -19,6 +19,8 @@ public sealed record SeveranceInput
     /// <summary>Licencias del empleado, para descontar las vacaciones ya tomadas.</summary>
     public IReadOnlyList<LeaveRecord> Leaves { get; init; } = [];
     public IReadOnlySet<DateOnly> NonWorkingDays { get; init; } = ArgentinaLct.NoHolidays;
+    /// <summary>Días de vacaciones adicionales del convenio.</summary>
+    public int ExtraVacationDays { get; init; }
 }
 
 /// <summary>
@@ -153,7 +155,7 @@ public static class ArgentinaSeverance
             days = ArgentinaLct.CountWorkingDays(from, exit.AddDays(1), input.NonWorkingDays) / 20m;
         else
         {
-            var entitled = ArgentinaLct.VacationDaysBySeniority(seniority, exit.Year);
+            var entitled = ArgentinaLct.VacationDaysBySeniority(seniority, exit.Year) + input.ExtraVacationDays;
             var daysInYear = DateTime.IsLeapYear(exit.Year) ? 366 : 365;
             days = entitled * (exit.DayNumber - from.DayNumber + 1) / (decimal)daysInYear;
         }

@@ -26,6 +26,8 @@ public sealed record LeaveContext
     public IReadOnlyList<LeaveRecord> Others { get; init; } = [];
     /// <summary>Feriados y días no trabajados del calendario del tenant.</summary>
     public IReadOnlySet<DateOnly> NonWorkingDays { get; init; } = ArgentinaLct.NoHolidays;
+    /// <summary>Convenio colectivo del tenant: mejora los plazos legales.</summary>
+    public ConventionTerms Terms { get; init; } = ConventionTerms.Law;
 
     /// <summary>Fin exclusivo: la reincorporación real o, si no hay, la prevista.</summary>
     public DateOnly? End => Return ?? ExpectedReturn;
@@ -77,7 +79,7 @@ public static class ArgentinaLct
     /// corresponde un día cada veinte trabajados (art. 153).
     /// </summary>
     public static int VacationEntitlement(DateOnly? seniorityDate, DateOnly? employmentStart, int year,
-                                          IReadOnlySet<DateOnly>? nonWorkingDays = null)
+                                          IReadOnlySet<DateOnly>? nonWorkingDays = null, int extraDays = 0)
     {
         var start = employmentStart ?? seniorityDate;
         if (start is not DateOnly from) return 0;
@@ -85,7 +87,7 @@ public static class ArgentinaLct
         var nextJan1 = new DateOnly(year + 1, 1, 1);
         if (from >= nextJan1) return 0;
 
-        var byLaw = VacationDaysBySeniority(seniorityDate ?? from, year);
+        var byLaw = VacationDaysBySeniority(seniorityDate ?? from, year) + extraDays;
         if (from <= jan1) return byLaw;
         var worked = CountWorkingDays(from, nextJan1, nonWorkingDays);
         var total  = CountWorkingDays(jan1, nextJan1, nonWorkingDays);
@@ -122,6 +124,22 @@ public static class ArgentinaLct
 
     // ── Licencias especiales (art. 158) y enfermedad (art. 208) ──
 
+    /// <summary>Días que corresponden con el convenio del tenant (nunca menos que la ley); null si no hay plazo fijado.</summary>
+    public static int? EntitledDays(LeaveType type, BereavementRelation? relation, ConventionTerms terms)
+    {
+        var legal = LegalDays(type, relation);
+        int? convention = type switch
+        {
+            LeaveType.Paternity   => terms.BirthDays,
+            LeaveType.Marriage    => terms.MarriageDays,
+            LeaveType.Study       => terms.StudyDaysPerExam,
+            LeaveType.Bereavement => relation == BereavementRelation.Sibling ? terms.BereavementSiblingDays
+                                   : legal is not null ? terms.BereavementCloseDays : null,
+            _ => null
+        };
+        return legal is int l ? Math.Max(l, convention ?? l) : null;
+    }
+
     /// <summary>Días corridos de ley para las licencias especiales; null si la ley no fija un plazo.</summary>
     public static int? LegalDays(LeaveType type, BereavementRelation? relation) => type switch
     {
@@ -156,8 +174,8 @@ public static class ArgentinaLct
         switch (c.Type)
         {
             case LeaveType.Vacation:    CheckVacation(c, w); break;
-            case LeaveType.Paternity:   CheckLegalDays(c, 2, "art. 158 a", "nacimiento de hijo", w); CheckWorkingDay(c, w); break;
-            case LeaveType.Marriage:    CheckLegalDays(c, 10, "art. 158 b", "matrimonio", w); break;
+            case LeaveType.Paternity:   CheckLegalDays(c, "art. 158 a", "nacimiento de hijo", w); CheckWorkingDay(c, w); break;
+            case LeaveType.Marriage:    CheckLegalDays(c, "art. 158 b", "matrimonio", w); break;
             case LeaveType.Bereavement: CheckBereavement(c, w); break;
             case LeaveType.Study:       CheckStudy(c, w); break;
             case LeaveType.Maternity:   CheckMaternity(c, w); break;
@@ -169,15 +187,16 @@ public static class ArgentinaLct
     private static void CheckVacation(LeaveContext c, List<string> w)
     {
         var year = c.VacationYear ?? DefaultVacationYear(c.Start);
-        var entitled = VacationEntitlement(c.SeniorityDate, c.EmploymentStart, year, c.NonWorkingDays);
+        var entitled = VacationEntitlement(c.SeniorityDate, c.EmploymentStart, year, c.NonWorkingDays, c.Terms.ExtraVacationDays);
         if (c.Days is int days)
         {
             var taken = VacationDaysTaken(c.Others, year) + days;
             if (taken > entitled)
             {
                 var basis = WorkedLessThanHalfYear(c.EmploymentStart, year, c.NonWorkingDays) ? "arts. 150 y 153" : "art. 150";
-                w.Add($"Con esta licencia se toman {DaysText(taken)} de vacaciones del período {year} y por ley corresponden {entitled} ({basis}). "
-                    + "Los días adicionales solo corresponden si los otorga el convenio o la empresa.");
+                if (c.Terms.ExtraVacationDays > 0) basis += $", más {DaysText(c.Terms.ExtraVacationDays)} del {c.Terms.Label}";
+                w.Add($"Con esta licencia se toman {DaysText(taken)} de vacaciones del período {year} y corresponden {entitled} ({basis}). "
+                    + "Los días adicionales solo corresponden si los otorga la empresa.");
             }
             if (days < VacationMinSegment && entitled >= VacationMinSegment)
                 w.Add("Cada tramo de vacaciones debe ser de al menos 7 días corridos (art. 154, Ley 27.802).");
@@ -205,19 +224,23 @@ public static class ArgentinaLct
             w.Add("El parentesco no está contemplado en el art. 158: la licencia depende del convenio o de la empresa.");
             return;
         }
-        CheckLegalDays(c, legal, legal == 1 ? "art. 158 d" : "art. 158 c", "fallecimiento", w);
+        CheckLegalDays(c, legal == 1 ? "art. 158 d" : "art. 158 c", "fallecimiento", w);
         CheckWorkingDay(c, w);
     }
 
     private static void CheckStudy(LeaveContext c, List<string> w)
     {
-        CheckLegalDays(c, 2, "art. 158 e", "examen", w);
+        CheckLegalDays(c, "art. 158 e", "examen", w);
         if (c.Days is not int days) return;
         var yearTotal = days + c.Others
             .Where(o => o.Type == LeaveType.Study && o.Start.Year == c.Start.Year && o.End is not null)
             .Sum(o => o.End!.Value.DayNumber - o.Start.DayNumber);
-        if (yearTotal > StudyDaysPerYear)
-            w.Add($"Con esta licencia se toman {DaysText(yearTotal)} por examen en {c.Start.Year}; el máximo legal es de 10 por año calendario (art. 158 e).");
+        var yearCap = Math.Max(StudyDaysPerYear, c.Terms.StudyDaysPerYear ?? StudyDaysPerYear);
+        if (yearTotal > yearCap)
+            w.Add($"Con esta licencia se toman {DaysText(yearTotal)} por examen en {c.Start.Year}; "
+                + (yearCap == StudyDaysPerYear
+                    ? "el máximo legal es de 10 por año calendario (art. 158 e)."
+                    : $"el máximo es de {yearCap} por año calendario ({c.Terms.Label}; ley: 10, art. 158 e)."));
     }
 
     private static void CheckMaternity(LeaveContext c, List<string> w)
@@ -248,17 +271,20 @@ public static class ArgentinaLct
                 + "Desde esa fecha corre la reserva del puesto por un año, sin goce de haberes (art. 211).");
     }
 
-    private static void CheckLegalDays(LeaveContext c, int legal, string article, string label, List<string> w)
+    private static void CheckLegalDays(LeaveContext c, string article, string label, List<string> w)
     {
+        if (LegalDays(c.Type, c.Relation) is not int legal || EntitledDays(c.Type, c.Relation, c.Terms) is not int entitled) return;
+        var source = entitled == legal ? article : $"{c.Terms.Label}; ley: {legal}, {article}";
+        var extraBy = entitled == legal ? "el convenio o la empresa" : "la empresa";
         if (c.Days is not int days)
         {
-            w.Add($"Indique la reincorporación prevista: por {label} corresponden {DaysText(legal)} corridos ({article}).");
+            w.Add($"Indique la reincorporación prevista: por {label} corresponden {DaysText(entitled)} corridos ({source}).");
             return;
         }
-        if (days < legal)
-            w.Add($"La licencia por {label} es de {DaysText(legal)} corridos ({article}); se registran {days}.");
-        else if (days > legal)
-            w.Add($"La licencia por {label} es de {DaysText(legal)} corridos ({article}); los {DaysText(days - legal)} adicionales solo corresponden si los otorga el convenio o la empresa.");
+        if (days < entitled)
+            w.Add($"La licencia por {label} es de {DaysText(entitled)} corridos ({source}); se registran {days}.");
+        else if (days > entitled)
+            w.Add($"La licencia por {label} es de {DaysText(entitled)} corridos ({source}); los {DaysText(days - entitled)} adicionales solo corresponden si los otorga {extraBy}.");
     }
 
     /// <summary>Nacimiento y fallecimiento deben incluir al menos un día hábil (art. 160).</summary>

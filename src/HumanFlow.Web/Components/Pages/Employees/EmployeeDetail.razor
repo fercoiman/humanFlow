@@ -1262,7 +1262,8 @@ else
                                     </div>
                                     <div>
                                         <label class="hf-field-label form-label">Tope de convenio (opcional)</label>
-                                        <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="_tf.ConventionCap" @bind:event="oninput" />
+                                        <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="_tf.ConventionCap" @bind:event="oninput"
+                                               placeholder="@(_terms.SeveranceCap?.ToString("0.##") ?? "")" />
                                         <div style="font-size:.75rem;color:var(--color-foreground-muted)">3 veces el promedio del convenio; la base nunca baja del 67% del sueldo (art. 245).</div>
                                     </div>
                                 </div>
@@ -1590,6 +1591,7 @@ else
     // Legislación laboral del país del tenant (Argentina: LCT 20.744)
     private string? _tenantCountry;
     private IReadOnlySet<DateOnly> _nonWorkingDays = ArgentinaLct.NoHolidays;
+    private ConventionTerms _terms = ConventionTerms.Law;
     private bool _appliesLct => LeaveCompliance.AppliesArgentineLaw(_tenantCountry);
     private IReadOnlyList<string> _leaveWarnings = [];
     private string? _leaveOverrideReason;
@@ -1610,6 +1612,8 @@ else
         await LeaveScheduler.ApplyDueAsync(DbContext, Id);
         _employee = await DbContext.Employees.FirstOrDefaultAsync(e => e.Id == Id && e.TenantId == tenantId && !e.IsDeleted);
         _tenantCountry = await DbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
+        _terms = (await DbContext.TenantLaborSettings.FirstOrDefaultAsync(s => s.TenantId == tenantId && !s.IsDeleted))?.ToTerms()
+                 ?? ConventionTerms.Law;
         _nonWorkingDays = (await DbContext.Holidays
                 .Where(h => h.TenantId == tenantId && h.IsDayOff && !h.IsDeleted)
                 .Select(h => h.Date)
@@ -2455,7 +2459,8 @@ else
             EmploymentStart     = EmploymentStart(),
             HasFamilyDependents = _employee.HasFamilyDependents,
             Others              = OtherLeaveRecords(excludeId),
-            NonWorkingDays      = _nonWorkingDays
+            NonWorkingDays      = _nonWorkingDays,
+            Terms               = _terms
         });
 
     private List<LeaveRecord> OtherLeaveRecords(Guid? excludeId)
@@ -2469,9 +2474,10 @@ else
     {
         Termination       = TerminationCtx(),
         BestMonthlySalary = _tf.BaseSalary ?? DefaultBestSalary(_tf.ExitDate),
-        ConventionCap     = _tf.ConventionCap,
+        ConventionCap     = _tf.ConventionCap ?? _terms.SeveranceCap,
         Leaves            = OtherLeaveRecords(null),
-        NonWorkingDays    = _nonWorkingDays
+        NonWorkingDays    = _nonWorkingDays,
+        ExtraVacationDays = _terms.ExtraVacationDays
     });
 
     /// <summary>Mayor sueldo vigente en los 12 meses previos al egreso, según el historial salarial (ARS).</summary>
@@ -2505,14 +2511,18 @@ else
             EmploymentStart     = EmploymentStart(),
             IsRehire            = _timeline.Any(t => t.Kind == TimelineKind.Event && t.Title == "Reingreso"),
             HasFamilyDependents = _employee.HasFamilyDependents,
-            Leaves              = _leaves.Select(l => new TerminationLeave(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.ExpectedBirthDate)).ToList()
+            Leaves              = _leaves.Select(l => new TerminationLeave(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.ExpectedBirthDate)).ToList(),
+            ProbationMonths     = _terms.ProbationMonths
         };
 
     private string VacationBalanceText(int year, Guid? excludeId)
     {
-        var entitled = ArgentinaLct.VacationEntitlement(_employee!.EffectiveSeniorityDate, EmploymentStart(), year, _nonWorkingDays);
+        var entitled = ArgentinaLct.VacationEntitlement(_employee!.EffectiveSeniorityDate, EmploymentStart(), year, _nonWorkingDays, _terms.ExtraVacationDays);
         var taken = ArgentinaLct.VacationDaysTaken(OtherLeaveRecords(excludeId), year);
-        return $"Vacaciones del período {year}: corresponden {LctDays(entitled)}, tomados {taken}, disponibles {Math.Max(0, entitled - taken)} (LCT art. 150).";
+        var basis = _terms.ExtraVacationDays > 0 && !ArgentinaLct.WorkedLessThanHalfYear(EmploymentStart(), year, _nonWorkingDays)
+            ? $"LCT art. 150 más {LctDays(_terms.ExtraVacationDays)} del {_terms.Label}"
+            : "LCT art. 150";
+        return $"Vacaciones del período {year}: corresponden {LctDays(entitled)}, tomados {taken}, disponibles {Math.Max(0, entitled - taken)} ({basis}).";
     }
 
     /// <summary>Lo que fija la ley para el tipo elegido, como ayuda al cargar.</summary>
@@ -2528,13 +2538,15 @@ else
                 return $"Período pago por enfermedad inculpable: {months} meses, hasta el {f.StartDate.AddMonths(months):dd/MM/yyyy}"
                      + (_employee.HasFamilyDependents ? " (con cargas de familia)" : "") + " (LCT art. 208).";
         }
-        if (ArgentinaLct.LegalDays(f.Type, f.Relation) is not int days) return null;
+        if (ArgentinaLct.EntitledDays(f.Type, f.Relation, _terms) is not int days) return null;
         var article = f.Type == LeaveType.Maternity ? "art. 177" : "art. 158";
-        return $"Por ley corresponden {LctDays(days)} corridos: reincorporación el {f.StartDate.AddDays(days):dd/MM/yyyy} (LCT {article}).";
+        var byConvention = days != ArgentinaLct.LegalDays(f.Type, f.Relation);
+        return $"Por {(byConvention ? _terms.Label : "ley")} corresponden {LctDays(days)} corridos: reincorporación el {f.StartDate.AddDays(days):dd/MM/yyyy}"
+             + (byConvention ? $" (ley: {ArgentinaLct.LegalDays(f.Type, f.Relation)}, {article})." : $" (LCT {article}).");
     }
 
     private DateOnly? SuggestedReturn(ILeaveFields f)
-        => _appliesLct && ArgentinaLct.LegalDays(f.Type, f.Relation) is int d ? f.StartDate.AddDays(d) : null;
+        => _appliesLct && ArgentinaLct.EntitledDays(f.Type, f.Relation, _terms) is int d ? f.StartDate.AddDays(d) : null;
 
     private RenderFragment LctFields(ILeaveFields f, Guid? excludeId) => @<text>
         @if (_appliesLct && f.Type == LeaveType.Bereavement)
