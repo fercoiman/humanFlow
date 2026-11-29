@@ -1,4 +1,4 @@
-@inherits LayoutComponentBase
+﻿@inherits LayoutComponentBase
 
 <div class="hf-shell">
     <aside class="hf-sidebar">
@@ -11,6 +11,10 @@
         </div>
     </div>
 </div>
+
+<AuthorizeView>
+    <SessionGuard @rendermode="InteractiveServer" />
+</AuthorizeView>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ha ocurrido un error no controlado.

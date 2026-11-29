@@ -1,0 +1,22 @@
+@implements IDisposable
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+@* Mantiene un circuito interactivo para que la revalidación periódica (cada 10 s) detecte
+   usuarios archivados o con el security stamp cambiado; al fallar, recarga la página y la
+   validación de la cookie lo envía al login. *@
+
+@code {
+    protected override void OnInitialized()
+        => AuthStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+
+    private async void OnAuthenticationStateChanged(Task<AuthenticationState> stateTask)
+    {
+        var state = await stateTask;
+        if (state.User.Identity?.IsAuthenticated != true)
+            await InvokeAsync(() => NavigationManager.NavigateTo(NavigationManager.Uri, forceLoad: true));
+    }
+
+    public void Dispose()
+        => AuthStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+}
