@@ -520,6 +520,20 @@ else
                 <div class="hf-add-form" style="margin:1.25rem">
                     <p class="hf-add-form-title">Editar datos personales</p>
                     <div class="hf-form-grid">
+                        <div class="hf-section-divider">Contacto</div>
+                        <div>
+                            <label class="hf-field-label form-label">Email corporativo</label>
+                            <input class="form-control form-control-sm" type="email" @bind="_pe.Email" placeholder="nombre@empresa.com" />
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Email personal</label>
+                            <input class="form-control form-control-sm" type="email" @bind="_pe.PersonalEmail" />
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Teléfono</label>
+                            <input class="form-control form-control-sm" type="tel" @bind="_pe.Phone" placeholder="+54 11 0000-0000" />
+                        </div>
+
                         <div class="hf-section-divider">Identificación</div>
                         <div>
                             <label class="hf-field-label form-label">DNI</label>
@@ -1787,7 +1801,10 @@ else
     {
         _pe = new PersonalEdit
         {
-            NationalId      = _employee!.NationalId,
+            Email           = _employee!.Email,
+            PersonalEmail   = _employee.PersonalEmail,
+            Phone           = _employee.Phone,
+            NationalId      = _employee.NationalId,
             TaxId           = _employee.TaxId,
             BirthDate       = _employee.BirthDate,
             MaritalStatus   = _employee.MaritalStatus,
@@ -1811,6 +1828,22 @@ else
         var emp = await DbContext.Employees.FindAsync(_employee!.Id);
         if (emp is null) return;
 
+        // Contacto: emails normalizados (también se usan para sugerir postulaciones por email)
+        var email = NormalizeEmail(_pe.Email);
+        var personalEmail = NormalizeEmail(_pe.PersonalEmail);
+        if (InvalidEmail(email) || InvalidEmail(personalEmail))
+        {
+            _personalError = "Revise el formato de los emails (ejemplo: nombre@empresa.com).";
+            return;
+        }
+        if (email is not null && await DbContext.Employees.AnyAsync(e => e.Id != emp.Id && e.TenantId == emp.TenantId && !e.IsDeleted && e.Email == email))
+        {
+            _personalError = "Ya existe otro legajo con ese email corporativo.";
+            return;
+        }
+        emp.Email           = email;
+        emp.PersonalEmail   = personalEmail;
+        emp.Phone           = string.IsNullOrWhiteSpace(_pe.Phone) ? null : _pe.Phone.Trim();
         emp.NationalId      = _pe.NationalId;
         emp.TaxId           = _pe.TaxId;
         emp.BirthDate       = _pe.BirthDate;
@@ -1830,6 +1863,12 @@ else
         _editingPersonal = false;
         await LoadAll();
     }
+
+    private static string? NormalizeEmail(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+
+    private static bool InvalidEmail(string? value)
+        => value is not null && !System.Net.Mail.MailAddress.TryCreate(value, out _);
 
     private void ResetBirthCity()      { _pe.BirthCityId = "";     _pe.BirthLocalityId = ""; }
     private void ResetBirthLocality()  { _pe.BirthLocalityId = ""; }
@@ -2830,6 +2869,9 @@ else
     // ── Inner form models ─────────────────────────────────
     private sealed class PersonalEdit
     {
+        public string? Email { get; set; }
+        public string? PersonalEmail { get; set; }
+        public string? Phone { get; set; }
         public string? NationalId { get; set; }
         public string? TaxId { get; set; }
         public DateOnly? BirthDate { get; set; }
