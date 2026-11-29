@@ -27,35 +27,41 @@
         Inicio
     </NavLink>
 
-    <NavLink class="hf-nav-item" href="employees" ActiveClass="active">
-        <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-        Legajos
-    </NavLink>
+    <AuthorizeView Policy="@Policies.EmployeesRead" Context="employeesContext">
+        <NavLink class="hf-nav-item" href="employees" ActiveClass="active">
+            <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            Legajos
+        </NavLink>
+    </AuthorizeView>
 
-    <NavLink class="hf-nav-item" href="contacts" ActiveClass="active">
-        <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-            <line x1="20" y1="8" x2="20" y2="14" />
-            <line x1="23" y1="11" x2="17" y2="11" />
-        </svg>
-        Contactos
-    </NavLink>
+    <AuthorizeView Policy="@Policies.ContactsRead" Context="contactsContext">
+        <NavLink class="hf-nav-item" href="contacts" ActiveClass="active">
+            <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+                <line x1="20" y1="8" x2="20" y2="14" />
+                <line x1="23" y1="11" x2="17" y2="11" />
+            </svg>
+            Contactos
+        </NavLink>
+    </AuthorizeView>
 
-    <NavLink class="hf-nav-item" href="recruitment" ActiveClass="active">
-        <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <line x1="19" y1="8" x2="19" y2="14" />
-            <line x1="22" y1="11" x2="16" y2="11" />
-        </svg>
-        Reclutamiento
-    </NavLink>
+    <AuthorizeView Policy="@Policies.RecruitmentRead" Context="recruitmentContext">
+        <NavLink class="hf-nav-item" href="recruitment" ActiveClass="active">
+            <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <line x1="19" y1="8" x2="19" y2="14" />
+                <line x1="22" y1="11" x2="16" y2="11" />
+            </svg>
+            Reclutamiento
+        </NavLink>
+    </AuthorizeView>
 
     <AuthorizeView Policy="@Policies.UsersAdmin" Context="usersAdminContext">
         <div class="hf-nav-divider"></div>
@@ -87,7 +93,7 @@
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Context="masterDataContext">
+    <AuthorizeView Policy="@Policies.MasterDataRead" Context="masterDataContext">
         <NavLink class="hf-nav-item" href="master-data" ActiveClass="active">
             <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <line x1="8" y1="6" x2="21" y2="6" />

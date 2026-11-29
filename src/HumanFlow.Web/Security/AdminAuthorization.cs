@@ -12,7 +12,17 @@ public static class Policies
 
     /// <summary>Solo administradores globales.</summary>
     public const string GlobalAdmin = "GlobalAdmin";
+
+    // Un policy por permiso del catálogo (ver Permissions): "perm:" + clave
+    public const string EmployeesRead    = "perm:" + Permissions.EmployeesRead;
+    public const string ContactsRead     = "perm:" + Permissions.ContactsRead;
+    public const string RecruitmentRead  = "perm:" + Permissions.RecruitmentRead;
+    public const string MasterDataRead   = "perm:" + Permissions.MasterDataRead;
+
+    public static string For(string permission) => "perm:" + permission;
 }
+
+public sealed record PermissionRequirement(string Permission) : IAuthorizationRequirement;
 
 public sealed class UsersAdminRequirement : IAuthorizationRequirement;
 public sealed class GlobalAdminRequirement : IAuthorizationRequirement;
@@ -27,7 +37,7 @@ public sealed class AdminRequirementHandler(IServiceScopeFactory scopeFactory) :
     public async Task HandleAsync(AuthorizationHandlerContext context)
     {
         var pending = context.PendingRequirements
-            .Where(r => r is UsersAdminRequirement or GlobalAdminRequirement)
+            .Where(r => r is UsersAdminRequirement or GlobalAdminRequirement or PermissionRequirement)
             .ToList();
         if (pending.Count == 0) return;
 
@@ -36,16 +46,18 @@ public sealed class AdminRequirementHandler(IServiceScopeFactory scopeFactory) :
 
         await using var scope = scopeFactory.CreateAsyncScope();
         var db    = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var actor = await UserAccess.GetActorAsync(db, userId);
-        if (actor is null) return;
+        var access = await UserAccess.GetAccessAsync(db, userId);
+        if (access is null) return;
+        var actor = access.Actor;
 
         foreach (var requirement in pending)
         {
             var ok = requirement switch
             {
-                UsersAdminRequirement  => UserManagementPolicy.CanAccessUsersAdmin(actor),
-                GlobalAdminRequirement => actor.IsGlobalAdmin,
-                _                      => false
+                UsersAdminRequirement    => UserManagementPolicy.CanAccessUsersAdmin(actor),
+                GlobalAdminRequirement   => actor.IsGlobalAdmin,
+                PermissionRequirement pr => access.Can(pr.Permission),
+                _                        => false
             };
             if (ok) context.Succeed(requirement);
         }

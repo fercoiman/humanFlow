@@ -16,6 +16,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<PermissionDefinition> PermissionDefinitions => Set<PermissionDefinition>();
     public DbSet<Role> HumanFlowRoles => Set<Role>();
     public DbSet<UserTenantRole> UserTenantRoles => Set<UserTenantRole>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<EmployeeNumberSequence> EmployeeNumberSequences => Set<EmployeeNumberSequence>();
     public DbSet<OrganizationUnit> OrganizationUnits => Set<OrganizationUnit>();
     public DbSet<JobPosition> JobPositions => Set<JobPosition>();
@@ -78,6 +79,15 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasOne<Employee>().WithMany()
                   .HasForeignKey(x => x.EmployeeId).IsRequired(false)
                   .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<RolePermission>(entity =>
+        {
+            entity.HasKey(x => new { x.RoleId, x.PermissionKey });
+            entity.Property(x => x.PermissionKey).HasMaxLength(100);
+            entity.HasOne<Role>().WithMany()
+                  .HasForeignKey(x => x.RoleId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<EmployeeLeave>(entity =>

@@ -1,5 +1,6 @@
 ﻿@page "/employees"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.EmployeesRead)]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
@@ -13,6 +14,11 @@
 @inject NavigationManager Nav
 
 <PageTitle>Legajos — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
 
 @if (_loading)
 {
@@ -32,7 +38,10 @@ else
             <span class="hf-badge hf-badge-primary">@_employees.Count empleados</span>
             @if (!_showForm)
             {
-                <button class="btn btn-primary" @onclick="() => _showForm = true">+ Nueva alta</button>
+                @if (Can(Permissions.EmployeesManage))
+                {
+                    <button class="btn btn-primary" @onclick="() => _showForm = true">+ Nueva alta</button>
+                }
             }
         </div>
     </div>
@@ -220,6 +229,18 @@ else
 }
 
 @code {
+
+    // ── Permisos ──────────────────────────────────────────
+    private UserAccessInfo? _access;
+    private string? _permissionError;
+    private bool Can(string permission) => _access?.Can(permission) == true;
+
+    /// <summary>Verificación del lado del servidor antes de cada acción (lee la base).</summary>
+    private async Task<bool> Authorize(string permission)
+    {
+        _permissionError = await CurrentUser.CanAsync(permission) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
     private bool _loading = true;
     private bool _showForm;
     private string? _formError;
@@ -235,6 +256,7 @@ else
 
     private async Task LoadAll()
     {
+        _access = await CurrentUser.GetAccessAsync();
         _loading = true;
         var tid = await CurrentUser.GetTenantIdAsync();
 
@@ -286,6 +308,7 @@ else
 
     private async Task SaveEmployee()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _formError = null;
         if (!Validate()) return;
 

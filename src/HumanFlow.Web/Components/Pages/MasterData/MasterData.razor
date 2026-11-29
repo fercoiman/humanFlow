@@ -1,5 +1,6 @@
 ﻿@page "/master-data"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.MasterDataRead)]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
@@ -11,6 +12,11 @@
 @inject ApplicationDbContext DbContext
 
 <PageTitle>Datos maestros</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
 
 <div class="d-flex align-items-center mb-1">
     <h1 class="mb-0">Datos maestros</h1>
@@ -56,10 +62,13 @@ else
     {
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="text-muted small">@_orgUnits.Count sector(es)</span>
-            <button class="btn btn-sm btn-primary"
-                    @onclick="()=>{ _showAddOrgUnit=true; _newOrgUnit=new(); _errors.Clear(); }">
-                + Nuevo sector
-            </button>
+            @if (Can(Permissions.MasterDataManage))
+            {
+                <button class="btn btn-sm btn-primary"
+                        @onclick="()=>{ _showAddOrgUnit=true; _newOrgUnit=new(); _errors.Clear(); }">
+                    + Nuevo sector
+                </button>
+            }
         </div>
 
         @if (_showAddOrgUnit)
@@ -117,8 +126,14 @@ else
                             <td><span class="text-muted">@u.Code</span></td>
                             <td>@u.Name</td>
                             <td>
-                                <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditOrgUnit(u)">Editar</button>
-                                <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteOrgUnitId=u.Id">✕</button>
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditOrgUnit(u)">Editar</button>
+                                }
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteOrgUnitId=u.Id">✕</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -146,10 +161,13 @@ else
     {
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="text-muted small">@_positions.Count puesto(s)</span>
-            <button class="btn btn-sm btn-primary"
-                    @onclick="()=>{ _showAddPosition=true; _newPosition=new(); _errors.Clear(); }">
-                + Nuevo puesto
-            </button>
+            @if (Can(Permissions.MasterDataManage))
+            {
+                <button class="btn btn-sm btn-primary"
+                        @onclick="()=>{ _showAddPosition=true; _newPosition=new(); _errors.Clear(); }">
+                    + Nuevo puesto
+                </button>
+            }
         </div>
 
         @if (_showAddPosition)
@@ -224,8 +242,14 @@ else
                                 else { <span class="badge bg-secondary-subtle text-secondary-emphasis">Inactivo</span> }
                             </td>
                             <td>
-                                <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditPosition(p)">Editar</button>
-                                <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deletePositionId=p.Id">✕</button>
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditPosition(p)">Editar</button>
+                                }
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deletePositionId=p.Id">✕</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -253,10 +277,13 @@ else
     {
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="text-muted small">@_countries.Count país(es)</span>
-            <button class="btn btn-sm btn-primary"
-                    @onclick="()=>{ _showAddCountry=true; _newCountry=new(); _errors.Clear(); }">
-                + Nuevo país
-            </button>
+            @if (Can(Permissions.MasterDataManage))
+            {
+                <button class="btn btn-sm btn-primary"
+                        @onclick="()=>{ _showAddCountry=true; _newCountry=new(); _errors.Clear(); }">
+                    + Nuevo país
+                </button>
+            }
         </div>
 
         @if (_showAddCountry)
@@ -335,8 +362,14 @@ else
                                 </span>
                             </td>
                             <td>
-                                <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditCountry(c)">Editar</button>
-                                <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteCountryId=c.Id">✕</button>
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditCountry(c)">Editar</button>
+                                }
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteCountryId=c.Id">✕</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -364,10 +397,13 @@ else
     {
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="text-muted small">@_cities.Count ciudad(es)</span>
-            <button class="btn btn-sm btn-primary"
-                    @onclick="()=>{ _showAddCity=true; _newCity=new(); _errors.Clear(); }">
-                + Nueva ciudad
-            </button>
+            @if (Can(Permissions.MasterDataManage))
+            {
+                <button class="btn btn-sm btn-primary"
+                        @onclick="()=>{ _showAddCity=true; _newCity=new(); _errors.Clear(); }">
+                    + Nueva ciudad
+                </button>
+            }
         </div>
 
         @if (_showAddCity)
@@ -463,8 +499,14 @@ else
                                 </span>
                             </td>
                             <td>
-                                <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditCity(c)">Editar</button>
-                                <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteCityId=c.Id">✕</button>
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditCity(c)">Editar</button>
+                                }
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteCityId=c.Id">✕</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -492,10 +534,13 @@ else
     {
         <div class="d-flex justify-content-between align-items-center mb-2">
             <span class="text-muted small">@_localities.Count localidad(es)</span>
-            <button class="btn btn-sm btn-primary"
-                    @onclick="()=>{ _showAddLocality=true; _newLocality=new(); _errors.Clear(); }">
-                + Nueva localidad
-            </button>
+            @if (Can(Permissions.MasterDataManage))
+            {
+                <button class="btn btn-sm btn-primary"
+                        @onclick="()=>{ _showAddLocality=true; _newLocality=new(); _errors.Clear(); }">
+                    + Nueva localidad
+                </button>
+            }
         </div>
 
         @if (_showAddLocality)
@@ -596,8 +641,14 @@ else
                                 </span>
                             </td>
                             <td>
-                                <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditLocality(l)">Editar</button>
-                                <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteLocalityId=l.Id">✕</button>
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditLocality(l)">Editar</button>
+                                }
+                                @if (Can(Permissions.MasterDataManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteLocalityId=l.Id">✕</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -622,6 +673,18 @@ else
 }
 
 @code {
+
+    // ── Permisos ──────────────────────────────────────────
+    private UserAccessInfo? _access;
+    private string? _permissionError;
+    private bool Can(string permission) => _access?.Can(permission) == true;
+
+    /// <summary>Verificación del lado del servidor antes de cada acción (lee la base).</summary>
+    private async Task<bool> Authorize(string permission)
+    {
+        _permissionError = await CurrentUser.CanAsync(permission) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
     // ── Estado UI ─────────────────────────────────────────────────────
     private bool   _loading   = true;
     private string _tab       = "countries";
@@ -680,6 +743,7 @@ else
 
     private async Task LoadAll()
     {
+        _access = await CurrentUser.GetAccessAsync();
         await LoadOrgUnits();
         await LoadPositions();
         await LoadCountries();
@@ -738,6 +802,7 @@ else
     // ── CRUD OrgUnits ─────────────────────────────────────────────────
     private async Task SaveOrgUnit()
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         _errors.Clear();
         if (string.IsNullOrWhiteSpace(_newOrgUnit.Name))
             _errors["OUName"] = "El nombre es requerido.";
@@ -763,6 +828,7 @@ else
 
     private async Task UpdateOrgUnit(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.OrganizationUnits.FindAsync(id);
         if (entity is null) return;
         entity.Name      = _editOrgUnit.Name.Trim();
@@ -775,6 +841,7 @@ else
 
     private async Task DeleteOrgUnit(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.OrganizationUnits.FindAsync(id);
         if (entity is null) return;
         entity.IsDeleted = true;
@@ -787,6 +854,7 @@ else
     // ── CRUD Positions ────────────────────────────────────────────────
     private async Task SavePosition()
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         _errors.Clear();
         if (string.IsNullOrWhiteSpace(_newPosition.Title))
             _errors["PosTitle"] = "El título es requerido.";
@@ -813,6 +881,7 @@ else
 
     private async Task UpdatePosition(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.JobPositions.FindAsync(id);
         if (entity is null) return;
         entity.Title     = _editPosition.Title.Trim();
@@ -826,6 +895,7 @@ else
 
     private async Task DeletePosition(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.JobPositions.FindAsync(id);
         if (entity is null) return;
         entity.IsDeleted = true;
@@ -838,6 +908,7 @@ else
     // ── CRUD Countries ────────────────────────────────────────────────
     private async Task SaveCountry()
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         _errors.Clear();
         if (string.IsNullOrWhiteSpace(_newCountry.Name))
             _errors["Name"] = "El nombre es requerido.";
@@ -865,6 +936,7 @@ else
 
     private async Task UpdateCountry(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.Countries.FindAsync(id);
         if (entity is null) return;
         entity.Name      = _editCountry.Name.Trim();
@@ -879,6 +951,7 @@ else
 
     private async Task DeleteCountry(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.Countries.FindAsync(id);
         if (entity is null) return;
         entity.IsDeleted = true;
@@ -891,6 +964,7 @@ else
     // ── CRUD Cities ───────────────────────────────────────────────────
     private async Task SaveCity()
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         _errors.Clear();
         if (string.IsNullOrWhiteSpace(_newCity.CountryId))
             _errors["CountryId"] = "Seleccione un país.";
@@ -920,6 +994,7 @@ else
 
     private async Task UpdateCity(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.Cities.FindAsync(id);
         if (entity is null) return;
         if (Guid.TryParse(_editCity.CountryId, out var countryGuid))
@@ -935,6 +1010,7 @@ else
 
     private async Task DeleteCity(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.Cities.FindAsync(id);
         if (entity is null) return;
         entity.IsDeleted = true;
@@ -947,6 +1023,7 @@ else
     // ── CRUD Localities ───────────────────────────────────────────────
     private async Task SaveLocality()
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         _errors.Clear();
         if (string.IsNullOrWhiteSpace(_newLocality.CityId))
             _errors["LocalityCityId"] = "Seleccione una ciudad.";
@@ -980,6 +1057,7 @@ else
 
     private async Task UpdateLocality(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         _errors.Clear();
         if (!PostalCodeFormat.TryNormalize(_editLocality.PostalCode, CountryIsoForCity(_editLocality.CityId),
                                            out var postalCode, out var postalError))
@@ -1006,6 +1084,7 @@ else
 
     private async Task DeleteLocality(Guid id)
     {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
         var entity = await DbContext.Localities.FindAsync(id);
         if (entity is null) return;
         entity.IsDeleted = true;

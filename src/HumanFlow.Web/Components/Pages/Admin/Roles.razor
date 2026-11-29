@@ -1,89 +1,285 @@
-﻿@page "/admin/roles"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = HumanFlow.Web.Security.Policies.UsersAdmin)]
-@inject HumanFlow.Web.Security.CurrentUserService CurrentUser
+@page "/admin/roles"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.UsersAdmin)]
+@rendermode InteractiveServer
 @using HumanFlow.Domain.Security
+@using HumanFlow.Domain.Tenancy
 @using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbContext DbContext
+@inject CurrentUserService CurrentUser
 
 <PageTitle>Roles y permisos — HumanFlow</PageTitle>
 
 <div class="hf-page-header">
     <div>
         <h1>Roles y permisos</h1>
-        <p class="hf-page-subtitle">Roles base por tenant y catálogo de permisos granulares preparados para crecer.</p>
+        <p class="hf-page-subtitle">Cada rol define qué puede ver y hacer un usuario dentro del tenant.</p>
     </div>
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
-    <div class="hf-section">
-        <div class="hf-section-header">
-            <h2 class="hf-section-title">Roles del tenant</h2>
-            @if (_roles is not null)
+@if (_loading)
+{
+    <div class="hf-loading"><div class="hf-loading-spinner"></div>Cargando&hellip;</div>
+}
+else
+{
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+        <div class="d-flex gap-2 align-items-center">
+            @if (_actor!.IsGlobalAdmin)
             {
-                <span class="hf-badge hf-badge-primary">@_roles.Count roles</span>
+                <select class="form-select form-select-sm" style="width:auto" @bind="_tenantId" @bind:after="ReloadRoles">
+                    @foreach (var t in _tenants)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </select>
             }
+            <span class="text-muted small">@_roles.Count rol(es)</span>
         </div>
-        @if (_roles is null)
-        {
-            <div class="hf-loading">
-                <div class="hf-loading-spinner"></div>
-                Cargando&hellip;
-            </div>
-        }
-        else
-        {
-            <ul class="hf-role-list">
-                @foreach (var role in _roles)
-                {
-                    <li class="hf-role-item">
-                        <div class="hf-role-name">@role.Name</div>
-                        <div class="hf-role-desc">@role.Description</div>
-                    </li>
-                }
-            </ul>
-        }
+        <button class="btn btn-sm btn-primary" @onclick="StartCreate">+ Nuevo rol</button>
     </div>
 
-    <div class="hf-section">
-        <div class="hf-section-header">
-            <h2 class="hf-section-title">Permisos disponibles</h2>
-            @if (_permissions is not null)
-            {
-                <span class="hf-badge hf-badge-neutral">@_permissions.Count permisos</span>
-            }
-        </div>
-        @if (_permissions is null)
-        {
-            <div class="hf-loading">
-                <div class="hf-loading-spinner"></div>
-                Cargando&hellip;
-            </div>
-        }
-        else
-        {
-            <div class="hf-section-body">
-                <div class="hf-perm-grid">
-                    @foreach (var permission in _permissions)
-                    {
-                        <span class="hf-perm-tag">@permission.Key</span>
-                    }
+    @if (_message is not null)
+    {
+        <div class="alert alert-success py-2 small">@_message</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger py-2 small">@_error</div>
+    }
+
+    @if (_form is not null)
+    {
+        <div class="hf-add-form mb-3">
+            <div class="hf-add-form-title">@(_form.RoleId is null ? "Nuevo rol" : "Editar rol")</div>
+            <div class="row g-2 mb-2">
+                <div class="col-sm-4">
+                    <label class="form-label form-label-sm mb-1">Nombre *</label>
+                    <input class="form-control form-control-sm" @bind="_form.Name" @bind:event="oninput" disabled="@_form.IsSystemRole" />
+                </div>
+                <div class="col-sm-8">
+                    <label class="form-label form-label-sm mb-1">Descripción</label>
+                    <input class="form-control form-control-sm" @bind="_form.Description" @bind:event="oninput" />
                 </div>
             </div>
-        }
-    </div>
-</div>
+
+            @if (_form.IsTenantAdmin)
+            {
+                <div class="text-muted small mb-2">Este es el rol de administrador del tenant: tiene todos los permisos y no pueden quitarse.</div>
+            }
+            else
+            {
+                <table class="table table-sm align-middle mb-2">
+                    <thead class="table-light"><tr><th>Módulo</th><th>Permiso</th><th style="width:90px">Otorgado</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in Permissions.All)
+                        {
+                            <tr>
+                                <td class="text-muted small">@p.Module</td>
+                                <td>@p.DisplayName</td>
+                                <td>
+                                    <input type="checkbox" class="form-check-input" id="perm-@p.Key"
+                                           checked="@_form.Granted.Contains(p.Key)"
+                                           @onchange="e => TogglePermission(p.Key, (bool)e.Value!)" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="text-muted small mb-2">Gestionar un módulo incluye verlo.</div>
+            }
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="Save">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => _form = null">Cancelar</button>
+            </div>
+        </div>
+    }
+
+    <table class="table table-sm table-hover align-middle">
+        <thead class="table-light">
+            <tr><th>Rol</th><th>Descripción</th><th>Permisos</th><th>Usuarios</th><th style="width:170px"></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var r in _roles)
+            {
+                var isAdmin = r.SystemKey == SystemRoleKeys.TenantAdmin;
+                <tr>
+                    <td>
+                        @r.Name
+                        @if (isAdmin) { <span class="badge bg-primary ms-1">Admin del tenant</span> }
+                        else if (r.IsSystemRole) { <span class="badge bg-secondary ms-1">Sistema</span> }
+                    </td>
+                    <td class="text-muted small">@r.Description</td>
+                    <td class="small">@(isAdmin ? "Todos" : $"{_grants.GetValueOrDefault(r.Id)?.Count ?? 0} de {Permissions.All.Count}")</td>
+                    <td>@_userCounts.GetValueOrDefault(r.Id)</td>
+                    <td>
+                        <button class="btn btn-xs btn-outline-primary me-1" @onclick="() => StartEdit(r)">Editar</button>
+                        @if (!r.IsSystemRole)
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="() => _archiveRoleId = r.Id">Archivar</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (_archiveRoleId is not null)
+    {
+        var name = _roles.FirstOrDefault(x => x.Id == _archiveRoleId)?.Name ?? "";
+        <div class="hf-delete-overlay">
+            <div class="hf-delete-box">
+                <p>¿Archivar el rol <strong>@name</strong>? Los usuarios que lo tengan pierden sus permisos de inmediato.</p>
+                <div class="d-flex gap-2 justify-content-end mt-3">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _archiveRoleId = null">Cancelar</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => Archive(_archiveRoleId!.Value)">Archivar</button>
+                </div>
+            </div>
+        </div>
+    }
+}
 
 @code {
-    private List<Role>? _roles;
-    private List<PermissionDefinition>? _permissions;
+    private bool _loading = true;
+    private UserActor? _actor;
+    private Guid _tenantId;
+    private List<Tenant> _tenants = [];
+    private List<Role> _roles = [];
+    private Dictionary<Guid, HashSet<string>> _grants = [];
+    private Dictionary<Guid, int> _userCounts = [];
+    private RoleForm? _form;
+    private Guid? _archiveRoleId;
+    private string? _message;
+    private string? _error;
 
     protected override async Task OnInitializedAsync()
     {
-        var tenantId = await CurrentUser.GetTenantIdAsync();
-        _roles = await DbContext.HumanFlowRoles
-            .Where(x => x.TenantId == tenantId && !x.IsDeleted)
-            .OrderBy(x => x.Name).ToListAsync();
-        _permissions = await DbContext.PermissionDefinitions.OrderBy(x => x.Module).ThenBy(x => x.Key).ToListAsync();
+        _actor = await CurrentUser.GetAsync();
+        if (_actor is null) return;
+        _tenantId = _actor.TenantId;
+        var actor = _actor;
+        _tenants = await DbContext.Tenants.AsNoTracking()
+            .Where(t => actor.IsGlobalAdmin || t.Id == actor.TenantId)
+            .OrderBy(t => t.Name).ToListAsync();
+        await ReloadRoles();
+        _loading = false;
+    }
+
+    private async Task ReloadRoles()
+    {
+        _roles = await DbContext.HumanFlowRoles.AsNoTracking()
+            .Where(r => r.TenantId == _tenantId && !r.IsDeleted)
+            .OrderBy(r => r.Name).ToListAsync();
+        var ids = _roles.Select(r => r.Id).ToList();
+        _grants = (await DbContext.RolePermissions.AsNoTracking().Where(rp => ids.Contains(rp.RoleId)).ToListAsync())
+            .GroupBy(rp => rp.RoleId).ToDictionary(g => g.Key, g => g.Select(x => x.PermissionKey).ToHashSet());
+        _userCounts = (await (from ur in DbContext.UserTenantRoles
+                              join u in DbContext.Users on ur.UserId equals u.Id
+                              where ids.Contains(ur.RoleId) && !u.IsArchived
+                              select ur.RoleId).ToListAsync())
+            .GroupBy(x => x).ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    /// <summary>Relee permisos del actor: solo admins del tenant elegido (o global) pueden editar roles.</summary>
+    private async Task<bool> CanManageAsync()
+    {
+        _actor = await CurrentUser.GetAsync();
+        var ok = _actor is not null && (_actor.IsGlobalAdmin || (_actor.IsTenantAdmin && _actor.TenantId == _tenantId));
+        if (!ok) _error = "No tiene permisos para administrar los roles de este tenant.";
+        return ok;
+    }
+
+    private void StartCreate()
+    {
+        _message = _error = null;
+        _form = new RoleForm();
+    }
+
+    private void StartEdit(Role r)
+    {
+        _message = _error = null;
+        _form = new RoleForm
+        {
+            RoleId        = r.Id,
+            Name          = r.Name,
+            Description   = r.Description,
+            IsSystemRole  = r.IsSystemRole,
+            IsTenantAdmin = r.SystemKey == SystemRoleKeys.TenantAdmin,
+            Granted       = [.. _grants.GetValueOrDefault(r.Id) ?? []]
+        };
+    }
+
+    private void TogglePermission(string key, bool granted)
+    {
+        if (granted) _form!.Granted.Add(key); else _form!.Granted.Remove(key);
+    }
+
+    private async Task Save()
+    {
+        _message = _error = null;
+        if (_form is null || !await CanManageAsync()) return;
+        var name = _form.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name)) { _error = "El nombre es requerido."; return; }
+        if (await DbContext.HumanFlowRoles.AnyAsync(r => r.TenantId == _tenantId && r.Name == name && r.Id != _form.RoleId))
+        {
+            _error = "Ya existe un rol con ese nombre en el tenant (puede estar archivado).";
+            return;
+        }
+
+        Role role;
+        if (_form.RoleId is null)
+        {
+            role = new Role { TenantId = _tenantId, Name = name, Description = _form.Description?.Trim() ?? "" };
+            DbContext.HumanFlowRoles.Add(role);
+        }
+        else
+        {
+            role = await DbContext.HumanFlowRoles.FirstAsync(r => r.Id == _form.RoleId && r.TenantId == _tenantId);
+            if (!role.IsSystemRole) role.Name = name;
+            role.Description = _form.Description?.Trim() ?? "";
+            role.UpdatedAt   = DateTimeOffset.UtcNow;
+        }
+
+        if (role.SystemKey != SystemRoleKeys.TenantAdmin)
+        {
+            var current = await DbContext.RolePermissions.Where(rp => rp.RoleId == role.Id).ToListAsync();
+            var wanted  = _form.Granted.Where(Permissions.IsKnown).ToHashSet();
+            DbContext.RolePermissions.RemoveRange(current.Where(c => !wanted.Contains(c.PermissionKey)));
+            DbContext.RolePermissions.AddRange(wanted
+                .Where(k => current.All(c => c.PermissionKey != k))
+                .Select(k => new RolePermission { RoleId = role.Id, PermissionKey = k }));
+        }
+
+        await DbContext.SaveChangesAsync();
+        _message = $"Rol {role.Name} guardado.";
+        _form = null;
+        await ReloadRoles();
+    }
+
+    private async Task Archive(Guid roleId)
+    {
+        _archiveRoleId = null;
+        _message = _error = null;
+        if (!await CanManageAsync()) return;
+        var role = await DbContext.HumanFlowRoles.FirstOrDefaultAsync(r => r.Id == roleId && r.TenantId == _tenantId);
+        if (role is null) return;
+        if (role.IsSystemRole) { _error = "Los roles de sistema no pueden archivarse."; return; }
+        role.IsDeleted = true;
+        role.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _message = $"Rol {role.Name} archivado.";
+        await ReloadRoles();
+    }
+
+    private sealed class RoleForm
+    {
+        public Guid? RoleId { get; set; }
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public bool IsSystemRole { get; set; }
+        public bool IsTenantAdmin { get; set; }
+        public HashSet<string> Granted { get; set; } = [];
     }
 }

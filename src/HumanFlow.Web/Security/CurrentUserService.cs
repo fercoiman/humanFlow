@@ -18,6 +18,18 @@ public sealed class CurrentUserService(AuthenticationStateProvider authStateProv
         return userId is null ? null : await UserAccess.GetActorAsync(db, userId);
     }
 
+    /// <summary>Usuario actual con sus permisos, leídos de la base en cada llamada.</summary>
+    public async Task<UserAccessInfo?> GetAccessAsync()
+    {
+        var state  = await authStateProvider.GetAuthenticationStateAsync();
+        var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return userId is null ? null : await UserAccess.GetAccessAsync(db, userId);
+    }
+
+    /// <summary>Verificación del lado del servidor antes de cada acción.</summary>
+    public async Task<bool> CanAsync(string permission)
+        => (await GetAccessAsync())?.Can(permission) ?? false;
+
     /// <summary>Tenant del usuario actual. Las páginas que lo usan requieren [Authorize].</summary>
     public async Task<Guid> GetTenantIdAsync()
         => (await GetAsync())?.TenantId

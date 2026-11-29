@@ -1240,6 +1240,20 @@ namespace HumanFlow.Web.Data.Migrations
                     b.ToTable("HumanFlowRoles");
                 });
 
+            modelBuilder.Entity("HumanFlow.Domain.Security.RolePermission", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PermissionKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("RoleId", "PermissionKey");
+
+                    b.ToTable("RolePermissions");
+                });
+
             modelBuilder.Entity("HumanFlow.Domain.Tenancy.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1636,6 +1650,15 @@ namespace HumanFlow.Web.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("City");
+                });
+
+            modelBuilder.Entity("HumanFlow.Domain.Security.RolePermission", b =>
+                {
+                    b.HasOne("HumanFlow.Domain.Security.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HumanFlow.Web.Data.ApplicationUser", b =>

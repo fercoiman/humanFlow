@@ -42,4 +42,34 @@ public static class EmploymentLifecycle
             return "La fecha de reincorporación no puede ser futura.";
         return null;
     }
+
+    /// <summary>Edición de una licencia existente.</summary>
+    /// <param name="isOpenNow">La licencia está hoy en curso (sin reincorporación).</param>
+    /// <param name="otherLeaves">Las demás licencias vigentes del empleado.</param>
+    public static string? ValidateLeaveEdit(EmployeeStatus status, bool isOpenNow, DateOnly start, DateOnly? expectedReturn,
+                                            DateOnly? returnDate, DateOnly? employmentStart, DateOnly today,
+                                            IEnumerable<(DateOnly Start, DateOnly? Return)> otherLeaves)
+    {
+        if (status is not (EmployeeStatus.Active or EmployeeStatus.OnLeave))
+            return "Solo se pueden editar licencias de empleados activos o de licencia.";
+        if (start > today)
+            return "La fecha de inicio no puede ser futura.";
+        if (employmentStart is not null && start < employmentStart)
+            return "La licencia no puede comenzar antes del ingreso del empleado.";
+        if (expectedReturn is not null && expectedReturn <= start)
+            return "La reincorporación prevista debe ser posterior al inicio.";
+        if (returnDate is not null && returnDate < start)
+            return "La reincorporación no puede ser anterior al inicio de la licencia.";
+        if (returnDate is not null && returnDate > today)
+            return "La fecha de reincorporación no puede ser futura.";
+
+        var others = otherLeaves.ToList();
+        if (returnDate is null && !isOpenNow && (status != EmployeeStatus.Active || others.Any(o => o.Return is null)))
+            return "Solo puede haber una licencia en curso y el empleado debe estar activo para reabrirla.";
+
+        var end = returnDate ?? DateOnly.MaxValue;
+        if (others.Any(o => start < (o.Return ?? DateOnly.MaxValue) && o.Start < end))
+            return "La licencia se superpone con otra licencia registrada.";
+        return null;
+    }
 }

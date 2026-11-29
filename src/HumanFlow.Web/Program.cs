@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using HumanFlow.Web.Components;
@@ -70,6 +70,9 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(Policies.UsersAdmin,  p => p.RequireAuthenticatedUser().AddRequirements(new UsersAdminRequirement()));
     options.AddPolicy(Policies.GlobalAdmin, p => p.RequireAuthenticatedUser().AddRequirements(new GlobalAdminRequirement()));
+    foreach (var permission in HumanFlow.Domain.Security.Permissions.All)
+        options.AddPolicy(Policies.For(permission.Key),
+            p => p.RequireAuthenticatedUser().AddRequirements(new PermissionRequirement(permission.Key)));
 });
 builder.Services.AddScoped<IAuthorizationHandler, AdminRequirementHandler>();
 builder.Services.AddScoped<CurrentUserService>();

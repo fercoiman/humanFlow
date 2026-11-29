@@ -1,5 +1,6 @@
 ﻿@page "/employees/{Id:guid}"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.EmployeesRead)]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
@@ -12,6 +13,11 @@
 @inject NavigationManager Nav
 
 <PageTitle>@(_employee?.FullName ?? "Legajo") — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
 
 @if (_loading)
 {
@@ -61,7 +67,7 @@ else
     </div>
 
     <!-- ── Activación (legajo en Borrador) ───────────────── -->
-    @if (_employee.Status == EmployeeStatus.Draft)
+    @if (_employee.Status == EmployeeStatus.Draft && Can(Permissions.EmployeesManage))
     {
         <div class="hf-termination-panel" style="margin-bottom:1rem">
             <h2 class="hf-section-title" style="font-size:1rem">Activar legajo</h2>
@@ -116,10 +122,13 @@ else
             Historial de puestos
             @if (_positions.Count > 0) { <span>&nbsp;(@_positions.Count)</span> }
         </button>
+        @if (Can(Permissions.CompensationRead))
+        {
         <button class="hf-tab @(Tab == "compensaciones" ? "active" : "")" @onclick='() => SetTab("compensaciones")'>
             Compensaciones
             @if (_salaries.Count > 0) { <span>&nbsp;(@_salaries.Count)</span> }
         </button>
+        }
         <button class="hf-tab @(Tab == "contactos" ? "active" : "")" @onclick='() => SetTab("contactos")'>
             Contactos
             @if (_contacts.Count > 0) { <span>&nbsp;(@_contacts.Count)</span> }
@@ -173,10 +182,12 @@ else
                 </table>
             }
             <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.5rem">
-                Los cambios salariales muestran el motivo y la variación respecto del ajuste anterior, en ARS y en USD
-                (al tipo de cambio registrado en cada ajuste). Los montos se ven en Compensaciones.
+                Los cambios salariales muestran la variación respecto del ajuste anterior en ARS y en USD
+                (al tipo de cambio registrado en cada ajuste)@(Can(Permissions.CompensationRead) ? "." : "; los montos solo los ven los roles con permiso de compensaciones.")
             </div>
 
+            @if (Can(Permissions.EmployeesManage))
+            {
             <div style="margin-top:1.25rem">
                 <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Vincular postulación</span>
                 @if (_linkableApplications.Count == 0)
@@ -204,6 +215,7 @@ else
                     <div class="hf-alert-error" style="margin-top:.5rem">@_linkError</div>
                 }
             </div>
+            }
         </div>
     }
 
@@ -216,7 +228,10 @@ else
             </div>
 
             @{ var openLeave = _leaves.FirstOrDefault(l => l.ReturnDate is null); }
-            @if (_employee.Status == EmployeeStatus.OnLeave && openLeave is not null)
+            @if (!Can(Permissions.LeavesManage))
+            {
+            }
+            else if (_employee.Status == EmployeeStatus.OnLeave && openLeave is not null)
             {
                 <div class="hf-termination-panel" style="margin-bottom:1rem">
                     <div style="font-size:.875rem;margin-bottom:.75rem">
@@ -292,7 +307,7 @@ else
             {
                 <table class="table table-sm align-middle">
                     <thead class="table-light">
-                        <tr><th>Tipo</th><th>Desde</th><th>Reincorporación prevista</th><th>Reincorporación</th><th>Días</th><th>Notas</th></tr>
+                        <tr><th>Tipo</th><th>Desde</th><th>Reincorporación prevista</th><th>Reincorporación</th><th>Días</th><th>Notas</th><th style="width:150px"></th></tr>
                     </thead>
                     <tbody>
                         @foreach (var l in _leaves)
@@ -307,10 +322,73 @@ else
                                 </td>
                                 <td>@LeaveDays(l)</td>
                                 <td style="color:var(--color-foreground-muted);font-size:.875rem">@l.Notes</td>
+                                <td>
+                                    @if (CanEditLeaves)
+                                    {
+                                        <button class="btn btn-xs btn-outline-primary me-1" @onclick="() => StartEditLeave(l)">Editar</button>
+                                        <button class="btn btn-xs btn-outline-danger" @onclick="() => _annulLeaveId = l.Id">Anular</button>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
                 </table>
+            }
+
+            @if (_editLeaveId is not null)
+            {
+                <div class="hf-add-form" style="margin-top:1rem">
+                    <div class="hf-add-form-title">Editar licencia</div>
+                    <div class="hf-form-grid">
+                        <div>
+                            <label class="hf-field-label form-label">Tipo</label>
+                            <InputSelect TValue="LeaveType" @bind-Value="_lef.Type" class="form-select form-select-sm">
+                                @foreach (var lt in Enum.GetValues<LeaveType>())
+                                {
+                                    <option value="@lt">@LeaveTypeLabel(lt)</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                            <InputDate TValue="DateOnly" @bind-Value="_lef.StartDate" class="form-control form-control-sm" />
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Reincorporación prevista</label>
+                            <InputDate TValue="DateOnly?" @bind-Value="_lef.ExpectedReturnDate" class="form-control form-control-sm" />
+                        </div>
+                        <div>
+                            <label class="hf-field-label form-label">Reincorporación (vacío = en curso)</label>
+                            <InputDate TValue="DateOnly?" @bind-Value="_lef.ReturnDate" class="form-control form-control-sm" />
+                        </div>
+                        <div class="hf-form-grid-full">
+                            <label class="hf-field-label form-label">Notas</label>
+                            <textarea class="form-control form-control-sm" rows="2" @bind="_lef.Notes"></textarea>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_leaveEditError))
+                        {
+                            <div class="hf-alert-error hf-form-grid-full">@_leaveEditError</div>
+                        }
+                    </div>
+                    <div class="hf-form-actions" style="margin-top:.75rem">
+                        <button class="btn btn-primary btn-sm" @onclick="SaveLeaveEdit">Guardar cambios</button>
+                        <button class="btn-hf-secondary" @onclick="() => { _editLeaveId = null; _leaveEditError = null; }">Cancelar</button>
+                    </div>
+                </div>
+            }
+
+            @if (_annulLeaveId is not null)
+            {
+                var annul = _leaves.FirstOrDefault(x => x.Id == _annulLeaveId);
+                <div class="hf-delete-overlay">
+                    <div class="hf-delete-box">
+                        <p>¿Anular la licencia de <strong>@(annul is null ? "" : LeaveTypeLabel(annul.Type))</strong> desde el @annul?.StartDate.ToString("dd/MM/yyyy")? Queda registrada la anulación en el historial.</p>
+                        <div class="d-flex gap-2 justify-content-end mt-3">
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => _annulLeaveId = null">Cancelar</button>
+                            <button class="btn btn-sm btn-danger" @onclick="() => AnnulLeave(_annulLeaveId!.Value)">Anular</button>
+                        </div>
+                    </div>
+                </div>
             }
         </div>
     }
@@ -323,7 +401,10 @@ else
                 <h2 class="hf-section-title">Datos personales</h2>
                 @if (!_editingPersonal)
                 {
-                    <button class="btn-hf-secondary" @onclick="StartEditPersonal">Editar</button>
+                    @if (Can(Permissions.EmployeesManage))
+                    {
+                        <button class="btn-hf-secondary" @onclick="StartEditPersonal">Editar</button>
+                    }
                 }
             </div>
 
@@ -484,7 +565,10 @@ else
                 <h2 class="hf-section-title">Historial de puestos</h2>
                 @if (!_showPosForm)
                 {
-                    <button class="btn btn-primary btn-sm" @onclick="() => _showPosForm = true">+ Registrar movimiento</button>
+                    @if (Can(Permissions.EmployeesManage))
+                    {
+                        <button class="btn btn-primary btn-sm" @onclick="() => _showPosForm = true">+ Registrar movimiento</button>
+                    }
                 }
             </div>
 
@@ -605,7 +689,10 @@ else
                 <h2 class="hf-section-title">Contactos personales</h2>
                 @if (!_showContactForm)
                 {
-                    <button class="btn btn-primary btn-sm" @onclick="() => _showContactForm = true">+ Agregar contacto</button>
+                    @if (Can(Permissions.EmployeesManage))
+                    {
+                        <button class="btn btn-primary btn-sm" @onclick="() => _showContactForm = true">+ Agregar contacto</button>
+                    }
                 }
             </div>
 
@@ -718,7 +805,10 @@ else
                 <h2 class="hf-section-title">Evaluaciones de desempeño</h2>
                 @if (!_showReviewForm)
                 {
-                    <button class="btn btn-primary btn-sm" @onclick="() => _showReviewForm = true">+ Registrar evaluación</button>
+                    @if (Can(Permissions.ReviewsManage))
+                    {
+                        <button class="btn btn-primary btn-sm" @onclick="() => _showReviewForm = true">+ Registrar evaluación</button>
+                    }
                 }
             </div>
 
@@ -943,7 +1033,7 @@ else
                             }
                         </div>
                     </div>
-                    @if (_employee.Status == EmployeeStatus.Terminated)
+                    @if (_employee.Status == EmployeeStatus.Terminated && Can(Permissions.EmployeesManage))
                     {
                         <div style="margin-top:1rem">
                             <button class="btn-hf-secondary" @onclick="ArchiveEmployee">
@@ -1000,6 +1090,10 @@ else
                     }
                 </div>
             }
+            else if (!Can(Permissions.EmployeesManage))
+            {
+                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Sin desvinculaciones registradas.</div>
+            }
             else if (_employee.Status == EmployeeStatus.Active || _employee.Status == EmployeeStatus.OnLeave || _employee.Status == EmployeeStatus.Draft)
             {
                 <div class="hf-termination-panel">
@@ -1055,16 +1149,19 @@ else
     }
 
     <!-- ══ TAB: COMPENSACIONES ════════════════════════════ -->
-    @if (Tab == "compensaciones")
+    @if (Tab == "compensaciones" && Can(Permissions.CompensationRead))
     {
         <div class="hf-section">
             <div class="hf-section-header">
                 <h2 class="hf-section-title">Compensaciones</h2>
                 @if (!_showSalaryForm)
                 {
-                    <button class="btn btn-primary btn-sm" @onclick="()=>{ _showSalaryForm=true; _sf=new(); _salaryError=null; }">
-                        + Registrar cambio
-                    </button>
+                    @if (Can(Permissions.CompensationManage))
+                    {
+                        <button class="btn btn-primary btn-sm" @onclick="()=>{ _showSalaryForm=true; _sf=new(); _salaryError=null; }">
+                            + Registrar cambio
+                        </button>
+                    }
                 }
             </div>
 
@@ -1204,8 +1301,11 @@ else
                                     <td><span class="hf-badge hf-badge-neutral">@SalaryReasonLabel(s.ChangeReason)</span></td>
                                     <td style="color:var(--color-foreground-muted);font-size:.8125rem">@s.Notes</td>
                                     <td style="text-align:right">
-                                        <button class="btn btn-xs btn-outline-danger"
-                                                @onclick="()=>DeleteSalary(s.Id)">✕</button>
+                                        @if (Can(Permissions.CompensationManage))
+                                        {
+                                            <button class="btn btn-xs btn-outline-danger"
+                                                    @onclick="()=>DeleteSalary(s.Id)">✕</button>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -1221,6 +1321,18 @@ else
 @* helper rendered inline *@
 
 @code {
+
+    // ── Permisos ──────────────────────────────────────────
+    private UserAccessInfo? _access;
+    private string? _permissionError;
+    private bool Can(string permission) => _access?.Can(permission) == true;
+
+    /// <summary>Verificación del lado del servidor antes de cada acción (lee la base).</summary>
+    private async Task<bool> Authorize(string permission)
+    {
+        _permissionError = await CurrentUser.CanAsync(permission) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
     [Parameter] public Guid Id { get; set; }
 
     private string Tab { get; set; } = "personal";
@@ -1291,12 +1403,20 @@ else
     private string? _leaveError;
     private DateOnly _returnDate = DateOnly.FromDateTime(DateTime.Today);
     private string? _returnError;
+    private Guid? _editLeaveId;
+    private LeaveEditForm _lef = new();
+    private string? _leaveEditError;
+    private Guid? _annulLeaveId;
+
+    private bool CanEditLeaves => Can(Permissions.LeavesManage)
+        && _employee?.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave;
 
     // ─────────────────────────────────────────────────────
     protected override async Task OnInitializedAsync() => await LoadAll();
 
     private async Task LoadAll()
     {
+        _access = await CurrentUser.GetAccessAsync();
         _loading = true;
         var tenantId = await CurrentUser.GetTenantIdAsync();
         _employee = await DbContext.Employees.FirstOrDefaultAsync(e => e.Id == Id && e.TenantId == tenantId && !e.IsDeleted);
@@ -1403,6 +1523,7 @@ else
     // ── Compensaciones ────────────────────────────────────
     private async Task SaveSalary()
     {
+        if (!await Authorize(Permissions.CompensationManage)) return;
         _salaryError = null;
         if (_sf.EffectiveDate == default)          { _salaryError = "La fecha de vigencia es obligatoria."; return; }
         if (_sf.GrossAmount <= 0)                  { _salaryError = "El importe debe ser mayor a cero."; return; }
@@ -1433,6 +1554,7 @@ else
 
     private async Task DeleteSalary(Guid id)
     {
+        if (!await Authorize(Permissions.CompensationManage)) return;
         var entity = await DbContext.SalaryHistories.FindAsync(id);
         if (entity is null) return;
         entity.IsDeleted = true;
@@ -1485,6 +1607,7 @@ else
 
     private async Task SavePersonal()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         var emp = await DbContext.Employees.FindAsync(_employee!.Id);
         if (emp is null) return;
 
@@ -1541,6 +1664,7 @@ else
     // ── Position move ─────────────────────────────────────
     private async Task SavePosition()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _posError = null;
         if (_pf.StartDate == default)
         {
@@ -1591,6 +1715,7 @@ else
     // ── Contact ───────────────────────────────────────────
     private async Task SaveContact()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _contactError = null;
         if (string.IsNullOrWhiteSpace(_cf.FullName))
         {
@@ -1620,6 +1745,7 @@ else
     // ── Termination ───────────────────────────────────────
     private async Task SaveTermination()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _terminationError = null;
         if (_tf.ExitDate == default)
         {
@@ -1684,6 +1810,7 @@ else
 
     private async Task ArchiveEmployee()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         var emp = await DbContext.Employees.FindAsync(_employee!.Id);
         if (emp is null) return;
         emp.Status = EmployeeStatus.Archived;
@@ -1732,7 +1859,7 @@ else
                 l.ExpectedReturnDate is DateOnly exp ? $"Reincorporación prevista: {exp:dd/MM/yyyy}" : l.Notes));
             if (l.ReturnDate is DateOnly ret)
                 entries.Add(new TimelineEntry(ret, TimelineKind.Leave, $"Reincorporación — {LeaveTypeLabel(l.Type)}",
-                    $"{ret.DayNumber - l.StartDate.DayNumber} días de licencia"));
+                    (ret.DayNumber - l.StartDate.DayNumber) is var n && n == 1 ? "1 día de licencia" : $"{n} días de licencia"));
         }
         entries.AddRange(_terminations.Select(t => new TimelineEntry(t.ExitDate, TimelineKind.Termination,
             $"Baja — {ExitTypeLabel(t.ExitType)}", t.Reason)));
@@ -1740,6 +1867,17 @@ else
         var salaries = _salaries.Select(s => new SalaryPoint(
             s.EffectiveDate, SalaryReasonLabel(s.ChangeReason), s.GrossAmountARS, s.GrossAmountUSD));
         _timeline = EmployeeTimeline.Build(entries, salaries).ToList();
+        if (Can(Permissions.CompensationRead))
+        {
+            // Mismo orden que EmployeeTimeline: por fecha de vigencia
+            var ordered = _salaries.OrderBy(s => s.EffectiveDate).ToList();
+            var i = 0;
+            _timeline = _timeline
+                .Select(t => t.Kind == TimelineKind.Salary && i < ordered.Count
+                    ? t with { Detail = $"{SalaryAmountText(ordered[i++])} · {t.Detail}" }
+                    : t)
+                .ToList();
+        }
 
         // Postulaciones del tenant sin legajo; primero las que tienen el mismo email
         var email = _employee.Email?.Trim();
@@ -1769,6 +1907,7 @@ else
 
     private async Task LinkApplication()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _linkError = null;
         if (!Guid.TryParse(_linkAppId, out var appId)) return;
         var app = await DbContext.JobApplications
@@ -1798,6 +1937,7 @@ else
 
     private async Task SaveRehire()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _rehireError = RehirePolicy.Validate(_rh.RehireDate, _termination?.ExitDate, _rh.Option, _rh.CustomDate);
         if (_rehireError is not null) return;
 
@@ -1835,6 +1975,7 @@ else
     // ── Activación ────────────────────────────────────────
     private async Task ActivateEmployee()
     {
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _activationError = EmploymentLifecycle.ValidateActivation(_employee!.Status, _af.HireDate);
         if (_activationError is not null) return;
 
@@ -1880,6 +2021,7 @@ else
 
     private async Task StartLeave()
     {
+        if (!await Authorize(Permissions.LeavesManage)) return;
         var today = DateOnly.FromDateTime(DateTime.Today);
         _leaveError = EmploymentLifecycle.ValidateLeaveStart(_employee!.Status, _lf.StartDate, _lf.ExpectedReturnDate,
             EmploymentStart(), today, _leaves.Select(l => (l.StartDate, l.ReturnDate)));
@@ -1905,6 +2047,7 @@ else
 
     private async Task SaveLeaveReturn()
     {
+        if (!await Authorize(Permissions.LeavesManage)) return;
         var leave = await DbContext.EmployeeLeaves
             .FirstOrDefaultAsync(l => l.EmployeeId == _employee!.Id && l.ReturnDate == null && !l.IsDeleted);
         if (leave is null) { _returnError = "No hay una licencia en curso."; return; }
@@ -1923,6 +2066,85 @@ else
         _returnDate = DateOnly.FromDateTime(DateTime.Today);
         await LoadAll();
     }
+
+    private static string SalaryAmountText(SalaryHistory s)
+        => $"$ {s.GrossAmountARS.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}"
+         + (s.GrossAmountUSD > 0 ? $" (USD {s.GrossAmountUSD.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))})" : "");
+
+    private void StartEditLeave(EmployeeLeave l)
+    {
+        _leaveEditError = null;
+        _editLeaveId = l.Id;
+        _lef = new LeaveEditForm
+        {
+            Type = l.Type, StartDate = l.StartDate, ExpectedReturnDate = l.ExpectedReturnDate,
+            ReturnDate = l.ReturnDate, Notes = l.Notes
+        };
+    }
+
+    private async Task SaveLeaveEdit()
+    {
+        if (!await Authorize(Permissions.LeavesManage)) return;
+        var leave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.Id == _editLeaveId && l.EmployeeId == _employee!.Id && !l.IsDeleted);
+        var emp = await DbContext.Employees.FindAsync(_employee!.Id);
+        if (leave is null || emp is null) { _leaveEditError = "La licencia ya no existe."; return; }
+
+        var isOpenNow = leave.ReturnDate is null;
+        _leaveEditError = EmploymentLifecycle.ValidateLeaveEdit(emp.Status, isOpenNow, _lef.StartDate, _lef.ExpectedReturnDate,
+            _lef.ReturnDate, EmploymentStart(), DateOnly.FromDateTime(DateTime.Today),
+            _leaves.Where(x => x.Id != leave.Id).Select(x => (x.StartDate, x.ReturnDate)));
+        if (_leaveEditError is not null) return;
+
+        var before = LeaveSummary(leave.Type, leave.StartDate, leave.ReturnDate);
+        leave.Type               = _lef.Type;
+        leave.StartDate          = _lef.StartDate;
+        leave.ExpectedReturnDate = _lef.ExpectedReturnDate;
+        leave.ReturnDate         = _lef.ReturnDate;
+        leave.Notes              = string.IsNullOrWhiteSpace(_lef.Notes) ? null : _lef.Notes.Trim();
+        leave.UpdatedAt          = DateTimeOffset.UtcNow;
+
+        // El estado del empleado acompaña a la licencia en curso
+        if (isOpenNow && leave.ReturnDate is not null && emp.Status == EmployeeStatus.OnLeave) emp.Status = EmployeeStatus.Active;
+        if (!isOpenNow && leave.ReturnDate is null) emp.Status = EmployeeStatus.OnLeave;
+        emp.UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddEvent(EmployeeEventTypes.LeaveEdited, "Licencia corregida",
+            $"Antes: {before}. Ahora: {LeaveSummary(leave.Type, leave.StartDate, leave.ReturnDate)}.", DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        _editLeaveId = null;
+        await LoadAll();
+    }
+
+    private async Task AnnulLeave(Guid leaveId)
+    {
+        _annulLeaveId = null;
+        if (!await Authorize(Permissions.LeavesManage)) return;
+        var leave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.Id == leaveId && l.EmployeeId == _employee!.Id && !l.IsDeleted);
+        var emp = await DbContext.Employees.FindAsync(_employee!.Id);
+        if (leave is null || emp is null) return;
+        if (emp.Status is not (EmployeeStatus.Active or EmployeeStatus.OnLeave))
+        {
+            _permissionError = "Solo se pueden anular licencias de empleados activos o de licencia.";
+            return;
+        }
+
+        leave.IsDeleted = true;
+        leave.UpdatedAt = DateTimeOffset.UtcNow;
+        if (leave.ReturnDate is null && emp.Status == EmployeeStatus.OnLeave)
+        {
+            emp.Status    = EmployeeStatus.Active;
+            emp.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+        AddEvent(EmployeeEventTypes.LeaveAnnulled, "Licencia anulada",
+            LeaveSummary(leave.Type, leave.StartDate, leave.ReturnDate), DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        await LoadAll();
+    }
+
+    private static string LeaveSummary(LeaveType type, DateOnly start, DateOnly? ret)
+        => $"{LeaveTypeLabel(type)} desde {start:dd/MM/yyyy}" + (ret is DateOnly r ? $" hasta {r:dd/MM/yyyy}" : " (en curso)");
 
     private static string LeaveDays(EmployeeLeave l)
     {
@@ -1985,6 +2207,7 @@ else
 
     private async Task SaveReview()
     {
+        if (!await Authorize(Permissions.ReviewsManage)) return;
         _reviewError = null;
         if (_rf.ReviewDate == default)
         {
@@ -2161,6 +2384,15 @@ else
         public DateOnly? HireDate { get; set; }
         public string JobPositionId { get; set; } = "";
         public string OrganizationUnitId { get; set; } = "";
+    }
+
+    private sealed class LeaveEditForm
+    {
+        public LeaveType Type { get; set; }
+        public DateOnly StartDate { get; set; }
+        public DateOnly? ExpectedReturnDate { get; set; }
+        public DateOnly? ReturnDate { get; set; }
+        public string? Notes { get; set; }
     }
 
     private sealed class LeaveForm

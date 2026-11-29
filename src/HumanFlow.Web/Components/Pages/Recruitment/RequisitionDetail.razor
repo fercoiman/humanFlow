@@ -1,5 +1,6 @@
 ﻿@page "/recruitment/{Id:guid}"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.RecruitmentRead)]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
@@ -11,6 +12,11 @@
 @inject NavigationManager Nav
 
 <PageTitle>@(_requisition?.Title ?? "Requisición") — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
 
 @if (_loading)
 {
@@ -73,7 +79,10 @@ else
                 <h2 class="hf-section-title">Datos de la requisición</h2>
                 @if (!_editingInfo)
                 {
-                    <button class="btn-hf-secondary" @onclick="BeginEdit">Editar</button>
+                    @if (Can(Permissions.RecruitmentManage))
+                    {
+                        <button class="btn-hf-secondary" @onclick="BeginEdit">Editar</button>
+                    }
                 }
             </div>
             <div class="hf-section-body">
@@ -254,7 +263,10 @@ else
                 <h2 class="hf-section-title">Pipeline de candidatos</h2>
                 @if (!_showCandidateForm)
                 {
-                    <button class="btn btn-primary btn-sm" @onclick="() => _showCandidateForm = true">+ Agregar candidato</button>
+                    @if (Can(Permissions.RecruitmentManage))
+                    {
+                        <button class="btn btn-primary btn-sm" @onclick="() => _showCandidateForm = true">+ Agregar candidato</button>
+                    }
                 }
             </div>
             <div class="hf-section-body">
@@ -380,7 +392,7 @@ else
                                                 <div class="hf-review-detail">
                                                     <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap">
                                                         <span class="hf-field-label" style="margin:0;white-space:nowrap">Estado</span>
-                                                        <select class="form-select form-select-sm" style="width:auto"
+                                                        <select class="form-select form-select-sm" style="width:auto" disabled="@(!Can(Permissions.RecruitmentManage))"
                                                                 @onchange="async e => { if (e.Value != null) await UpdateAppStatus(app.Id, Enum.Parse<JobApplicationStatus>(e.Value.ToString()!)); }">
                                                             @foreach (var s in Enum.GetValues<JobApplicationStatus>())
                                                             {
@@ -393,7 +405,7 @@ else
                                                         }
                                                     </div>
 
-                                                    @if (app.Status == JobApplicationStatus.Hired)
+                                                    @if (app.Status == JobApplicationStatus.Hired && Can(Permissions.RecruitmentManage) && Can(Permissions.EmployeesManage))
                                                     {
                                                         <div class="hf-termination-panel" style="margin-bottom:1rem">
                                                             @if (app.HiredEmployeeId is Guid hiredId)
@@ -453,10 +465,13 @@ else
                                                         </span>
                                                         @if (_interviewFormAppId != app.Id)
                                                         {
-                                                            <button class="btn-hf-secondary" style="padding:.2rem .625rem;font-size:.75rem"
-                                                                    @onclick="() => OpenInterviewForm(app.Id)">
-                                                                + Registrar
-                                                            </button>
+                                                            @if (Can(Permissions.RecruitmentManage))
+                                                            {
+                                                                <button class="btn-hf-secondary" style="padding:.2rem .625rem;font-size:.75rem"
+                                                                        @onclick="() => OpenInterviewForm(app.Id)">
+                                                                    + Registrar
+                                                                </button>
+                                                            }
                                                         }
                                                     </div>
 
@@ -583,6 +598,18 @@ else
 }
 
 @code {
+
+    // ── Permisos ──────────────────────────────────────────
+    private UserAccessInfo? _access;
+    private string? _permissionError;
+    private bool Can(string permission) => _access?.Can(permission) == true;
+
+    /// <summary>Verificación del lado del servidor antes de cada acción (lee la base).</summary>
+    private async Task<bool> Authorize(string permission)
+    {
+        _permissionError = await CurrentUser.CanAsync(permission) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
     [Parameter] public Guid Id { get; set; }
     private string Tab { get; set; } = "info";
     private bool _loading = true;
@@ -612,6 +639,7 @@ else
 
     private async Task LoadAll()
     {
+        _access = await CurrentUser.GetAccessAsync();
         _loading = true;
         var tenantId = await CurrentUser.GetTenantIdAsync();
         _requisition = await DbContext.JobRequisitions
@@ -704,6 +732,7 @@ else
 
     private async Task SaveInfo()
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
         _infoError = null;
         if (string.IsNullOrWhiteSpace(_ef.Title))
         {
@@ -762,6 +791,8 @@ else
 
     private async Task CreateEmployeeFromCandidate(Guid appId)
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _hireError = null;
         var app = await DbContext.JobApplications.FindAsync(appId);
         var cand = app is null ? null : _candidateMap.GetValueOrDefault(app.CandidateId);
@@ -801,6 +832,8 @@ else
 
     private async Task LinkHiredEmployee(Guid appId, Guid? suggestedEmployeeId)
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
         _hireError = null;
         var selected = _hireLinkSelection.TryGetValue(appId, out var sel) && Guid.TryParse(sel, out var g) ? g : suggestedEmployeeId;
         if (selected is null)
@@ -832,6 +865,7 @@ else
 
     private async Task UpdateAppStatus(Guid appId, JobApplicationStatus newStatus)
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
         var tracked = await DbContext.JobApplications.FindAsync(appId);
         if (tracked is null) return;
         tracked.Status = newStatus;
@@ -842,6 +876,7 @@ else
 
     private async Task SaveCandidate()
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
         _cfError = null;
         if (string.IsNullOrWhiteSpace(_cf.FirstName) || string.IsNullOrWhiteSpace(_cf.LastName))
         {
@@ -887,6 +922,7 @@ else
 
     private async Task SaveInterview(Guid appId)
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
         _iffError = null;
 
         DbContext.Interviews.Add(new Interview

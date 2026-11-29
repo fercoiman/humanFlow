@@ -15,6 +15,26 @@ public static class UserAccess
               && r.TenantId == u.TenantId && !u.IsArchived
            select u.Id;
 
+    /// <summary>Permisos otorgados al usuario por sus roles (solo roles vigentes de su tenant).</summary>
+    public static async Task<HashSet<string>> GetGrantedPermissionsAsync(ApplicationDbContext db, string userId, CancellationToken ct = default)
+    {
+        var keys = await (from ur in db.UserTenantRoles
+                          join r in db.HumanFlowRoles on ur.RoleId equals r.Id
+                          join u in db.Users on ur.UserId equals u.Id
+                          join rp in db.RolePermissions on r.Id equals rp.RoleId
+                          where ur.UserId == userId && !r.IsDeleted && r.TenantId == u.TenantId && !u.IsArchived
+                          select rp.PermissionKey)
+                         .Distinct()
+                         .ToListAsync(ct);
+        return keys.ToHashSet();
+    }
+
+    public static async Task<UserAccessInfo?> GetAccessAsync(ApplicationDbContext db, string userId, CancellationToken ct = default)
+    {
+        var actor = await GetActorAsync(db, userId, ct);
+        return actor is null ? null : new UserAccessInfo(actor, await GetGrantedPermissionsAsync(db, userId, ct));
+    }
+
     /// <summary>Datos de autorización del usuario, leídos siempre de la base. Null si no existe o está archivado.</summary>
     public static async Task<UserActor?> GetActorAsync(ApplicationDbContext db, string userId, CancellationToken ct = default)
     {

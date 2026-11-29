@@ -1,5 +1,6 @@
 ﻿@page "/recruitment"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.RecruitmentRead)]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
@@ -10,6 +11,11 @@
 @inject NavigationManager Nav
 
 <PageTitle>Reclutamiento — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
 
 @if (_loading)
 {
@@ -27,7 +33,10 @@ else
         </div>
         @if (!_showForm)
         {
-            <button class="btn btn-primary" @onclick="() => _showForm = true">+ Nueva requisición</button>
+            @if (Can(Permissions.RecruitmentManage))
+            {
+                <button class="btn btn-primary" @onclick="() => _showForm = true">+ Nueva requisición</button>
+            }
         }
     </div>
 
@@ -172,6 +181,18 @@ else
 }
 
 @code {
+
+    // ── Permisos ──────────────────────────────────────────
+    private UserAccessInfo? _access;
+    private string? _permissionError;
+    private bool Can(string permission) => _access?.Can(permission) == true;
+
+    /// <summary>Verificación del lado del servidor antes de cada acción (lee la base).</summary>
+    private async Task<bool> Authorize(string permission)
+    {
+        _permissionError = await CurrentUser.CanAsync(permission) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
     private bool _loading = true;
     private bool _showForm;
     private string? _formError;
@@ -185,6 +206,7 @@ else
 
     private async Task LoadAll()
     {
+        _access = await CurrentUser.GetAccessAsync();
         _loading = true;
         var tid = await CurrentUser.GetTenantIdAsync();
 
@@ -218,6 +240,7 @@ else
 
     private async Task SaveNewRequisition()
     {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
         _formError = null;
         if (string.IsNullOrWhiteSpace(_nf.Title))
         {

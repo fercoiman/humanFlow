@@ -1,5 +1,6 @@
 ﻿@page "/contacts"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.ContactsRead)]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
@@ -10,6 +11,11 @@
 @inject ApplicationDbContext DbContext
 
 <PageTitle>Contactos — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
 
 @if (_loading)
 {
@@ -29,7 +35,10 @@ else
             <span class="hf-badge hf-badge-primary">@_contacts.Count contactos</span>
             @if (!_showCreateForm)
             {
-                <button class="btn btn-primary" @onclick="OpenCreateForm">+ Nuevo contacto</button>
+                @if (Can(Permissions.ContactsManage))
+                {
+                    <button class="btn btn-primary" @onclick="OpenCreateForm">+ Nuevo contacto</button>
+                }
             }
         </div>
     </div>
@@ -127,16 +136,22 @@ else
                                         </span>
                                     </td>
                                     <td style="text-align:right;white-space:nowrap">
-                                        <button class="btn-hf-secondary"
-                                                style="padding:.25rem .625rem;font-size:.75rem;margin-right:.25rem"
-                                                @onclick="() => StartEdit(contact)">
-                                            Editar
-                                        </button>
-                                        <button class="btn-hf-secondary"
-                                                style="padding:.25rem .625rem;font-size:.75rem;color:var(--color-destructive)"
-                                                @onclick="() => _confirmDelete = contact">
-                                            Eliminar
-                                        </button>
+                                        @if (Can(Permissions.ContactsManage))
+                                        {
+                                            <button class="btn-hf-secondary"
+                                                    style="padding:.25rem .625rem;font-size:.75rem;margin-right:.25rem"
+                                                    @onclick="() => StartEdit(contact)">
+                                                Editar
+                                            </button>
+                                        }
+                                        @if (Can(Permissions.ContactsManage))
+                                        {
+                                            <button class="btn-hf-secondary"
+                                                    style="padding:.25rem .625rem;font-size:.75rem;color:var(--color-destructive)"
+                                                    @onclick="() => _confirmDelete = contact">
+                                                Eliminar
+                                            </button>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -182,6 +197,18 @@ else
 }
 
 @code {
+
+    // ── Permisos ──────────────────────────────────────────
+    private UserAccessInfo? _access;
+    private string? _permissionError;
+    private bool Can(string permission) => _access?.Can(permission) == true;
+
+    /// <summary>Verificación del lado del servidor antes de cada acción (lee la base).</summary>
+    private async Task<bool> Authorize(string permission)
+    {
+        _permissionError = await CurrentUser.CanAsync(permission) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
     // ───────── estado ─────────
     private bool _loading = true;
     private List<Contact> _contacts = [];
@@ -237,6 +264,7 @@ else
 
     private async Task LoadAll()
     {
+        _access = await CurrentUser.GetAccessAsync();
         _loading = true;
         _tenantId = await CurrentUser.GetTenantIdAsync();
 
@@ -260,6 +288,7 @@ else
 
     private async Task SaveCreate()
     {
+        if (!await Authorize(Permissions.ContactsManage)) return;
         if (!Validate(_createForm)) return;
 
         DbContext.Contacts.Add(new Contact
@@ -310,6 +339,7 @@ else
 
     private async Task SaveEdit()
     {
+        if (!await Authorize(Permissions.ContactsManage)) return;
         if (!Validate(_editForm)) return;
 
         var entity = await DbContext.Contacts.FindAsync(_editingId!.Value);
@@ -340,6 +370,7 @@ else
     // ───────── eliminación ─────────
     private async Task ExecuteDelete()
     {
+        if (!await Authorize(Permissions.ContactsManage)) return;
         if (_confirmDelete is null) return;
 
         var entity = await DbContext.Contacts.FindAsync(_confirmDelete.Id);
