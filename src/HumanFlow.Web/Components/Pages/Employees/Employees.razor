@@ -148,7 +148,7 @@ else
                                 <span style="color:var(--color-destructive)"> *</span>
                             }
                         </label>
-                        <InputDate TValue="DateOnly?" @bind-Value="_nf.HireDate"
+                        <HfInputDate TValue="DateOnly?" @bind-Value="_nf.HireDate"
                                    class="@($"form-control form-control-sm {(HasError("HireDate") ? "is-invalid" : "")}")" />
                         @if (HasError("HireDate"))
                         {

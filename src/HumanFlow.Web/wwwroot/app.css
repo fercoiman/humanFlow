@@ -1037,6 +1037,12 @@ a, .btn-link {
 }
 .hf-alert-warning ul { margin: .25rem 0 .5rem 1.1rem; padding: 0; }
 
+.hf-field-error {
+  font-size: .75rem;
+  color: var(--color-destructive);
+  margin-top: .25rem;
+}
+
 .hf-legal-hint {
   grid-column: 1 / -1;
   font-size: .8125rem;

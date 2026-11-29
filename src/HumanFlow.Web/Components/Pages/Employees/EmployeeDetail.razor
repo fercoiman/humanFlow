@@ -78,7 +78,7 @@ else
             <div class="hf-form-grid">
                 <div>
                     <label class="hf-field-label form-label">Fecha de ingreso <span style="color:var(--color-destructive)">*</span></label>
-                    <InputDate TValue="DateOnly?" @bind-Value="_af.HireDate" class="form-control form-control-sm" />
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_af.HireDate" class="form-control form-control-sm" />
                 </div>
                 <div>
                     <label class="hf-field-label form-label">Puesto</label>
@@ -279,7 +279,7 @@ else
                     <div class="hf-form-grid">
                         <div>
                             <label class="hf-field-label form-label">Fecha de reincorporación <span style="color:var(--color-destructive)">*</span></label>
-                            <InputDate TValue="DateOnly" @bind-Value="_returnDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_returnDate" class="form-control form-control-sm" />
                         </div>
                         @if (!string.IsNullOrEmpty(_returnError))
                         {
@@ -310,11 +310,11 @@ else
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
-                            <InputDate TValue="DateOnly" @bind-Value="_lf.StartDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_lf.StartDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Reincorporación prevista</label>
-                            <InputDate TValue="DateOnly?" @bind-Value="_lf.ExpectedReturnDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly?" @bind-Value="_lf.ExpectedReturnDate" class="form-control form-control-sm" />
                         </div>
                         @LctFields(_lf, null)
                         <div class="hf-form-grid-full">
@@ -411,15 +411,15 @@ else
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
-                            <InputDate TValue="DateOnly" @bind-Value="_lef.StartDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_lef.StartDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Reincorporación prevista</label>
-                            <InputDate TValue="DateOnly?" @bind-Value="_lef.ExpectedReturnDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly?" @bind-Value="_lef.ExpectedReturnDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Reincorporación (vacío = en curso)</label>
-                            <InputDate TValue="DateOnly?" @bind-Value="_lef.ReturnDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly?" @bind-Value="_lef.ReturnDate" class="form-control form-control-sm" />
                         </div>
                         @LctFields(_lef, _editLeaveId)
                         <div class="hf-form-grid-full">
@@ -531,7 +531,7 @@ else
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Fecha de nacimiento</label>
-                            <InputDate TValue="DateOnly?" @bind-Value="_pe.BirthDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly?" @bind-Value="_pe.BirthDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Estado civil</label>
@@ -736,7 +736,7 @@ else
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Fecha de inicio <span style="color:var(--color-destructive)">*</span></label>
-                            <InputDate TValue="DateOnly" @bind-Value="_pf.StartDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_pf.StartDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Motivo</label>
@@ -1023,7 +1023,7 @@ else
                         }
                         <div>
                             <label class="hf-field-label form-label">Fecha de evaluación <span style="color:var(--color-destructive)">*</span></label>
-                            <InputDate TValue="DateOnly" @bind-Value="_rf.ReviewDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_rf.ReviewDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Evaluador</label>
@@ -1056,7 +1056,7 @@ else
                         {
                             <div>
                                 <label class="hf-field-label form-label">Fecha de reconocimiento</label>
-                                <InputDate TValue="DateOnly?" @bind-Value="_rf.AcknowledgedDate" class="form-control form-control-sm" />
+                                <HfInputDate TValue="DateOnly?" @bind-Value="_rf.AcknowledgedDate" class="form-control form-control-sm" />
                             </div>
                         }
                         <div class="hf-form-grid-full">
@@ -1159,7 +1159,7 @@ else
                             <div class="hf-form-grid">
                                 <div>
                                     <label class="hf-field-label form-label">Fecha de reingreso <span style="color:var(--color-destructive)">*</span></label>
-                                    <InputDate TValue="DateOnly" @bind-Value="_rh.RehireDate" class="form-control form-control-sm" />
+                                    <HfInputDate TValue="DateOnly" @bind-Value="_rh.RehireDate" class="form-control form-control-sm" />
                                 </div>
                                 <div>
                                     <label class="hf-field-label form-label">Antigüedad</label>
@@ -1174,7 +1174,7 @@ else
                                 {
                                     <div>
                                         <label class="hf-field-label form-label">Antigüedad reconocida desde <span style="color:var(--color-destructive)">*</span></label>
-                                        <InputDate TValue="DateOnly?" @bind-Value="_rh.CustomDate" class="form-control form-control-sm" />
+                                        <HfInputDate TValue="DateOnly?" @bind-Value="_rh.CustomDate" class="form-control form-control-sm" />
                                     </div>
                                 }
                                 <div class="hf-form-grid-full" style="font-size:.8125rem;color:var(--color-foreground-muted)">
@@ -1210,7 +1210,7 @@ else
                     <div class="hf-form-grid">
                         <div>
                             <label class="hf-field-label form-label">Fecha de egreso <span style="color:var(--color-destructive)">*</span></label>
-                            <InputDate TValue="DateOnly" @bind-Value="_tf.ExitDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_tf.ExitDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Tipo de salida <span style="color:var(--color-destructive)">*</span></label>
@@ -1223,7 +1223,7 @@ else
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Fecha de notificación (preaviso o renuncia)</label>
-                            <InputDate TValue="DateOnly?" @bind-Value="_tf.NoticeDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly?" @bind-Value="_tf.NoticeDate" class="form-control form-control-sm" />
                         </div>
                         <div style="display:flex;align-items:flex-end">
                             <div class="form-check" style="margin-bottom:.25rem">
@@ -1375,7 +1375,7 @@ else
                     <div class="hf-form-grid">
                         <div>
                             <label class="hf-field-label form-label">Fecha de vigencia *</label>
-                            <InputDate TValue="DateOnly" @bind-Value="_sf.EffectiveDate" class="form-control form-control-sm" />
+                            <HfInputDate TValue="DateOnly" @bind-Value="_sf.EffectiveDate" class="form-control form-control-sm" />
                         </div>
                         <div>
                             <label class="hf-field-label form-label">Motivo *</label>
@@ -2566,7 +2566,7 @@ else
         {
             <div>
                 <label class="hf-field-label form-label">Fecha probable de parto</label>
-                <InputDate TValue="DateOnly?" @bind-Value="f.ExpectedBirthDate" class="form-control form-control-sm" />
+                <HfInputDate TValue="DateOnly?" @bind-Value="f.ExpectedBirthDate" class="form-control form-control-sm" />
             </div>
         }
         @if (_appliesLct && f.Type == LeaveType.Vacation)
