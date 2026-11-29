@@ -520,8 +520,10 @@ else
                     </div>
                     <div class="col-sm-2">
                         <label class="form-label form-label-sm mb-1">Código postal</label>
-                        <input class="form-control form-control-sm"
-                               @bind="_newLocality.PostalCode" @bind:event="oninput" />
+                        <input class="form-control form-control-sm @ErrClass("LocalityPostalCode")"
+                               @bind="_newLocality.PostalCode" @bind:event="oninput"
+                               placeholder="Ej. C1425" />
+                        @if (HasError("LocalityPostalCode")) { <div class="invalid-feedback d-block">@_errors["LocalityPostalCode"]</div> }
                     </div>
                     <div class="col-sm-2">
                         <div class="form-check ms-1 mt-3">
@@ -563,7 +565,10 @@ else
                                 </select>
                             </td>
                             <td><input class="form-control form-control-sm" @bind="_editLocality.Name" @bind:event="oninput" /></td>
-                            <td><input class="form-control form-control-sm" @bind="_editLocality.PostalCode" @bind:event="oninput" /></td>
+                            <td>
+                                <input class="form-control form-control-sm @ErrClass("EditLocalityPostalCode")" @bind="_editLocality.PostalCode" @bind:event="oninput" />
+                                @if (HasError("EditLocalityPostalCode")) { <div class="invalid-feedback d-block">@_errors["EditLocalityPostalCode"]</div> }
+                            </td>
                             <td>
                                 <div class="form-check">
                                     <input type="checkbox" class="form-check-input" @bind="_editLocality.IsActive" />
@@ -945,6 +950,9 @@ else
             _errors["LocalityCityId"] = "Seleccione una ciudad.";
         if (string.IsNullOrWhiteSpace(_newLocality.Name))
             _errors["LocalityName"] = "El nombre es requerido.";
+        if (!PostalCodeFormat.TryNormalize(_newLocality.PostalCode, CountryIsoForCity(_newLocality.CityId),
+                                           out var postalCode, out var postalError))
+            _errors["LocalityPostalCode"] = postalError!;
         if (_errors.Count > 0) return;
 
         DbContext.Localities.Add(new Locality
@@ -952,7 +960,7 @@ else
             TenantId   = _tenantId,
             CityId     = Guid.Parse(_newLocality.CityId),
             Name       = _newLocality.Name.Trim(),
-            PostalCode = string.IsNullOrWhiteSpace(_newLocality.PostalCode) ? null : _newLocality.PostalCode.Trim(),
+            PostalCode = postalCode,
             IsActive   = _newLocality.IsActive
         });
         await DbContext.SaveChangesAsync();
@@ -963,24 +971,36 @@ else
 
     private void StartEditLocality(Locality l)
     {
+        _errors.Clear();
         _editLocalityId = l.Id;
         _editLocality   = new() { CityId = l.CityId.ToString(), Name = l.Name, PostalCode = l.PostalCode ?? "", IsActive = l.IsActive };
     }
 
     private async Task UpdateLocality(Guid id)
     {
+        _errors.Clear();
+        if (!PostalCodeFormat.TryNormalize(_editLocality.PostalCode, CountryIsoForCity(_editLocality.CityId),
+                                           out var postalCode, out var postalError))
+        {
+            _errors["EditLocalityPostalCode"] = postalError!;
+            return;
+        }
+
         var entity = await DbContext.Localities.FindAsync(id);
         if (entity is null) return;
         if (Guid.TryParse(_editLocality.CityId, out var cityGuid))
             entity.CityId = cityGuid;
         entity.Name       = _editLocality.Name.Trim();
-        entity.PostalCode = string.IsNullOrWhiteSpace(_editLocality.PostalCode) ? null : _editLocality.PostalCode.Trim();
+        entity.PostalCode = postalCode;
         entity.IsActive   = _editLocality.IsActive;
         entity.UpdatedAt  = DateTimeOffset.UtcNow;
         await DbContext.SaveChangesAsync();
         _editLocalityId = null;
         await LoadLocalities();
     }
+
+    private string? CountryIsoForCity(string? cityId)
+        => Guid.TryParse(cityId, out var id) ? _cities.FirstOrDefault(c => c.Id == id)?.Country?.IsoCode : null;
 
     private async Task DeleteLocality(Guid id)
     {
