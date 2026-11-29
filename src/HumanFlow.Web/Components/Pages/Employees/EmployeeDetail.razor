@@ -227,7 +227,7 @@ else
                 <h2 class="hf-section-title">Licencias</h2>
             </div>
 
-            @{ var openLeave = _leaves.FirstOrDefault(l => l.ReturnDate is null); }
+            @{ var openLeave = _leaves.FirstOrDefault(l => LeaveStateOf(l) == LeaveState.InProgress); }
             @if (!Can(Permissions.LeavesManage))
             {
             }
@@ -256,10 +256,13 @@ else
                     </div>
                 </div>
             }
-            else if (_employee.Status == EmployeeStatus.Active)
+            @if (Can(Permissions.LeavesManage) && _employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
             {
                 <div class="hf-termination-panel" style="margin-bottom:1rem">
-                    <h3 class="hf-section-title" style="font-size:1rem">Iniciar licencia</h3>
+                    <h3 class="hf-section-title" style="font-size:1rem">@(_employee.Status == EmployeeStatus.OnLeave ? "Programar otra licencia" : "Iniciar o programar licencia")</h3>
+                    <div style="font-size:.8125rem;color:var(--color-foreground-muted);margin-bottom:.5rem">
+                        Con fecha de inicio futura queda programada: el empleado pasa a Licencia automáticamente ese día.
+                    </div>
                     <div class="hf-form-grid">
                         <div>
                             <label class="hf-field-label form-label">Tipo <span style="color:var(--color-destructive)">*</span></label>
@@ -288,11 +291,11 @@ else
                         }
                     </div>
                     <div class="hf-form-actions" style="margin-top:.75rem">
-                        <button class="btn btn-primary btn-sm" @onclick="StartLeave">Iniciar licencia</button>
+                        <button class="btn btn-primary btn-sm" @onclick="StartLeave">@(_lf.StartDate > DateOnly.FromDateTime(DateTime.Today) ? "Programar licencia" : "Iniciar licencia")</button>
                     </div>
                 </div>
             }
-            else
+            else if (Can(Permissions.LeavesManage))
             {
                 <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem;margin-bottom:1rem">
                     Solo se pueden registrar licencias para empleados activos.
@@ -307,18 +310,18 @@ else
             {
                 <table class="table table-sm align-middle">
                     <thead class="table-light">
-                        <tr><th>Tipo</th><th>Desde</th><th>Reincorporación prevista</th><th>Reincorporación</th><th>Días</th><th>Notas</th><th style="width:150px"></th></tr>
+                        <tr><th>Estado</th><th>Tipo</th><th>Desde</th><th>Reincorporación prevista</th><th>Reincorporación</th><th>Días</th><th>Notas</th><th style="width:150px"></th></tr>
                     </thead>
                     <tbody>
                         @foreach (var l in _leaves)
                         {
                             <tr>
+                                <td><span class="@LeaveStateClass(LeaveStateOf(l))">@LeaveStateLabel(LeaveStateOf(l))</span></td>
                                 <td>@LeaveTypeLabel(l.Type)</td>
                                 <td>@l.StartDate.ToString("dd/MM/yyyy")</td>
                                 <td>@(l.ExpectedReturnDate?.ToString("dd/MM/yyyy") ?? "—")</td>
                                 <td>
-                                    @if (l.ReturnDate is DateOnly r) { @r.ToString("dd/MM/yyyy") }
-                                    else { <span class="hf-badge hf-badge-warning">En curso</span> }
+                                    @(l.ReturnDate?.ToString("dd/MM/yyyy") ?? "—")
                                 </td>
                                 <td>@LeaveDays(l)</td>
                                 <td style="color:var(--color-foreground-muted);font-size:.875rem">@l.Notes</td>
@@ -1419,6 +1422,7 @@ else
         _access = await CurrentUser.GetAccessAsync();
         _loading = true;
         var tenantId = await CurrentUser.GetTenantIdAsync();
+        await LeaveScheduler.ApplyDueAsync(DbContext, Id);
         _employee = await DbContext.Employees.FirstOrDefaultAsync(e => e.Id == Id && e.TenantId == tenantId && !e.IsDeleted);
 
         if (_employee is not null)
@@ -1786,12 +1790,16 @@ else
         }
 
         // Una baja durante una licencia la cierra en la fecha de egreso
-        var openLeave = await DbContext.EmployeeLeaves
-            .FirstOrDefaultAsync(l => l.EmployeeId == _employee.Id && l.ReturnDate == null && !l.IsDeleted);
-        if (openLeave is not null)
+        var pendingLeaves = await DbContext.EmployeeLeaves
+            .Where(l => l.EmployeeId == _employee.Id && l.ReturnDate == null && !l.IsDeleted)
+            .ToListAsync();
+        foreach (var pending in pendingLeaves)
         {
-            openLeave.ReturnDate = _tf.ExitDate > openLeave.StartDate ? _tf.ExitDate : openLeave.StartDate.AddDays(1);
-            openLeave.UpdatedAt  = DateTimeOffset.UtcNow;
+            if (pending.StartDate > _tf.ExitDate)
+                pending.IsDeleted = true; // programada para después del egreso: queda sin efecto
+            else
+                pending.ReturnDate = _tf.ExitDate > pending.StartDate ? _tf.ExitDate : pending.StartDate.AddDays(1);
+            pending.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
         // Close current position history
@@ -1855,7 +1863,8 @@ else
             DateOnly.FromDateTime(e.OccurredAt.ToLocalTime().DateTime), TimelineKind.Event, e.Title, e.Description)));
         foreach (var l in _leaves)
         {
-            entries.Add(new TimelineEntry(l.StartDate, TimelineKind.Leave, $"Inicio de licencia — {LeaveTypeLabel(l.Type)}",
+            var startTitle = LeaveStateOf(l) == LeaveState.Scheduled ? "Licencia programada" : "Inicio de licencia";
+            entries.Add(new TimelineEntry(l.StartDate, TimelineKind.Leave, $"{startTitle} — {LeaveTypeLabel(l.Type)}",
                 l.ExpectedReturnDate is DateOnly exp ? $"Reincorporación prevista: {exp:dd/MM/yyyy}" : l.Notes));
             if (l.ReturnDate is DateOnly ret)
                 entries.Add(new TimelineEntry(ret, TimelineKind.Leave, $"Reincorporación — {LeaveTypeLabel(l.Type)}",
@@ -2024,7 +2033,7 @@ else
         if (!await Authorize(Permissions.LeavesManage)) return;
         var today = DateOnly.FromDateTime(DateTime.Today);
         _leaveError = EmploymentLifecycle.ValidateLeaveStart(_employee!.Status, _lf.StartDate, _lf.ExpectedReturnDate,
-            EmploymentStart(), today, _leaves.Select(l => (l.StartDate, l.ReturnDate)));
+            EmploymentStart(), today, _leaves.Select(Span));
         if (_leaveError is not null) return;
 
         var emp = await DbContext.Employees.FindAsync(_employee.Id);
@@ -2038,7 +2047,8 @@ else
             ExpectedReturnDate = _lf.ExpectedReturnDate,
             Notes              = string.IsNullOrWhiteSpace(_lf.Notes) ? null : _lf.Notes.Trim()
         });
-        emp.Status    = EmployeeStatus.OnLeave;
+        // Programada: el empleado sigue activo hasta la fecha de inicio (LeaveScheduler)
+        if (_lf.StartDate <= today) emp.Status = EmployeeStatus.OnLeave;
         emp.UpdatedAt = DateTimeOffset.UtcNow;
         await DbContext.SaveChangesAsync();
         _lf = new();
@@ -2048,12 +2058,14 @@ else
     private async Task SaveLeaveReturn()
     {
         if (!await Authorize(Permissions.LeavesManage)) return;
+        var today = DateOnly.FromDateTime(DateTime.Today);
         var leave = await DbContext.EmployeeLeaves
-            .FirstOrDefaultAsync(l => l.EmployeeId == _employee!.Id && l.ReturnDate == null && !l.IsDeleted);
+            .FirstOrDefaultAsync(l => l.EmployeeId == _employee!.Id && l.ReturnDate == null && l.StartDate <= today && !l.IsDeleted);
         if (leave is null) { _returnError = "No hay una licencia en curso."; return; }
 
-        _returnError = EmploymentLifecycle.ValidateLeaveReturn(_employee!.Status, leave.StartDate, _returnDate,
-            DateOnly.FromDateTime(DateTime.Today));
+        var nextScheduled = _leaves.Where(l => LeaveStateOf(l) == LeaveState.Scheduled)
+            .Select(l => (DateOnly?)l.StartDate).Min();
+        _returnError = EmploymentLifecycle.ValidateLeaveReturn(_employee!.Status, leave.StartDate, _returnDate, today, nextScheduled);
         if (_returnError is not null) return;
 
         var emp = await DbContext.Employees.FindAsync(_employee.Id);
@@ -2090,10 +2102,11 @@ else
         var emp = await DbContext.Employees.FindAsync(_employee!.Id);
         if (leave is null || emp is null) { _leaveEditError = "La licencia ya no existe."; return; }
 
-        var isOpenNow = leave.ReturnDate is null;
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var isOpenNow = LeaveStateOf(leave) == LeaveState.InProgress;
         _leaveEditError = EmploymentLifecycle.ValidateLeaveEdit(emp.Status, isOpenNow, _lef.StartDate, _lef.ExpectedReturnDate,
-            _lef.ReturnDate, EmploymentStart(), DateOnly.FromDateTime(DateTime.Today),
-            _leaves.Where(x => x.Id != leave.Id).Select(x => (x.StartDate, x.ReturnDate)));
+            _lef.ReturnDate, EmploymentStart(), today,
+            _leaves.Where(x => x.Id != leave.Id).Select(Span));
         if (_leaveEditError is not null) return;
 
         var before = LeaveSummary(leave.Type, leave.StartDate, leave.ReturnDate);
@@ -2105,8 +2118,9 @@ else
         leave.UpdatedAt          = DateTimeOffset.UtcNow;
 
         // El estado del empleado acompaña a la licencia en curso
-        if (isOpenNow && leave.ReturnDate is not null && emp.Status == EmployeeStatus.OnLeave) emp.Status = EmployeeStatus.Active;
-        if (!isOpenNow && leave.ReturnDate is null) emp.Status = EmployeeStatus.OnLeave;
+        var nowInProgress = LeaveStateOf(leave) == LeaveState.InProgress;
+        if (isOpenNow && !nowInProgress && emp.Status == EmployeeStatus.OnLeave) emp.Status = EmployeeStatus.Active;
+        if (!isOpenNow && nowInProgress) emp.Status = EmployeeStatus.OnLeave;
         emp.UpdatedAt = DateTimeOffset.UtcNow;
 
         AddEvent(EmployeeEventTypes.LeaveEdited, "Licencia corregida",
@@ -2132,7 +2146,7 @@ else
 
         leave.IsDeleted = true;
         leave.UpdatedAt = DateTimeOffset.UtcNow;
-        if (leave.ReturnDate is null && emp.Status == EmployeeStatus.OnLeave)
+        if (LeaveStateOf(leave) == LeaveState.InProgress && emp.Status == EmployeeStatus.OnLeave)
         {
             emp.Status    = EmployeeStatus.Active;
             emp.UpdatedAt = DateTimeOffset.UtcNow;
@@ -2143,11 +2157,32 @@ else
         await LoadAll();
     }
 
+    private static LeaveState LeaveStateOf(EmployeeLeave l)
+        => EmploymentLifecycle.StateOf(l.StartDate, l.ReturnDate, DateOnly.FromDateTime(DateTime.Today));
+
+    private static LeaveSpan Span(EmployeeLeave l) => new(l.StartDate, l.ExpectedReturnDate, l.ReturnDate);
+
+    private static string LeaveStateLabel(LeaveState s) => s switch
+    {
+        LeaveState.Scheduled  => "Programada",
+        LeaveState.InProgress => "En curso",
+        _                     => "Finalizada"
+    };
+
+    private static string LeaveStateClass(LeaveState s) => s switch
+    {
+        LeaveState.Scheduled  => "hf-badge hf-badge-info",
+        LeaveState.InProgress => "hf-badge hf-badge-warning",
+        _                     => "hf-badge hf-badge-neutral"
+    };
+
     private static string LeaveSummary(LeaveType type, DateOnly start, DateOnly? ret)
         => $"{LeaveTypeLabel(type)} desde {start:dd/MM/yyyy}" + (ret is DateOnly r ? $" hasta {r:dd/MM/yyyy}" : " (en curso)");
 
     private static string LeaveDays(EmployeeLeave l)
     {
+        if (LeaveStateOf(l) == LeaveState.Scheduled)
+            return l.ExpectedReturnDate is DateOnly exp ? $"{exp.DayNumber - l.StartDate.DayNumber} (previstos)" : "—";
         var end = l.ReturnDate ?? DateOnly.FromDateTime(DateTime.Today);
         var days = end.DayNumber - l.StartDate.DayNumber;
         return l.ReturnDate is null ? $"{days} (en curso)" : days.ToString();
