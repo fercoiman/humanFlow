@@ -313,6 +313,13 @@ else
         if (!Validate()) return;
 
         var tid = await CurrentUser.GetTenantIdAsync();
+        // El email corporativo es único en el tenant: se usa para sugerir postulaciones por email
+        var email = string.IsNullOrWhiteSpace(_nf.Email) ? null : _nf.Email.Trim().ToLowerInvariant();
+        if (email is not null && await DbContext.Employees.AnyAsync(e => e.TenantId == tid && !e.IsDeleted && e.Email == email))
+        {
+            _errors["Email"] = "Ya existe otro legajo con ese email corporativo.";
+            return;
+        }
         var empNumber = await EmployeeNumbers.NextAsync(DbContext, tid);
 
         var jobPositionId = ToGuid(_nf.JobPositionId);
