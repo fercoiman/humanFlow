@@ -1,26 +1,103 @@
-﻿@page "/admin/tenants"
+@page "/admin/tenants"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = HumanFlow.Web.Security.Policies.GlobalAdmin)]
+@rendermode InteractiveServer
+@using System.Text.RegularExpressions
+@using HumanFlow.Domain.Security
 @using HumanFlow.Domain.Tenancy
 @using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
+@using Microsoft.AspNetCore.Identity
 @using Microsoft.EntityFrameworkCore
+@using Microsoft.Extensions.Logging.Abstractions
 @inject ApplicationDbContext DbContext
+@inject UserManager<ApplicationUser> UserManager
+@inject CurrentUserService CurrentUser
 
 <PageTitle>Tenants — HumanFlow</PageTitle>
 
 <div class="hf-page-header">
     <div>
         <h1>Tenants</h1>
-        <p class="hf-page-subtitle">Catálogo central de clientes y estrategia de almacenamiento para el modelo multi-tenant híbrido.</p>
+        <p class="hf-page-subtitle">Empresas clientes de la plataforma. Los usuarios de un tenant suspendido o archivado no pueden ingresar.</p>
     </div>
-    <span class="hf-badge hf-badge-primary">@(_tenants?.Count ?? 0) tenants</span>
+    <button class="btn btn-sm btn-primary" @onclick="StartCreate">+ Nuevo tenant</button>
 </div>
 
-@if (_tenants is null)
+@if (_message is not null)
 {
-    <div class="hf-loading">
-        <div class="hf-loading-spinner"></div>
-        Cargando tenants&hellip;
+    <div class="alert alert-success py-2 small">@_message</div>
+}
+@if (_errors.TryGetValue("General", out var generalError))
+{
+    <div class="alert alert-danger py-2 small">@generalError</div>
+}
+
+@if (_create is not null)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nuevo tenant</div>
+        <div class="row g-2">
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1">Nombre *</label>
+                <input class="form-control form-control-sm @Err("Name")" @bind="_create.Name" @bind:event="oninput" @bind:after="SuggestSlug" />
+                @if (HasError("Name")) { <div class="invalid-feedback d-block">@_errors["Name"]</div> }
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1">Identificador (slug) *</label>
+                <input class="form-control form-control-sm @Err("Slug")" @bind="_create.Slug" @bind:event="oninput" @bind:after="() => _slugTouched = true" />
+                @if (HasError("Slug")) { <div class="invalid-feedback d-block">@_errors["Slug"]</div> }
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1">Dominio</label>
+                <input class="form-control form-control-sm" @bind="_create.PrimaryDomain" @bind:event="oninput" placeholder="empresa.humanflow.local" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1">Almacenamiento</label>
+                <select class="form-select form-select-sm" disabled>
+                    <option selected>Compartida</option>
+                </select>
+                <div class="text-muted small">La base dedicada por tenant todavía no está disponible.</div>
+            </div>
+            <div class="col-sm-8 d-flex align-items-center">
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="seedGeo" @bind="_create.SeedGeography" />
+                    <label class="form-check-label" for="seedGeo">Cargar geografía de ejemplo (Argentina, Chile, Uruguay)</label>
+                </div>
+            </div>
+
+            <div class="col-12 mt-2"><span class="hf-field-label" style="text-transform:uppercase;font-size:.75rem">Primer administrador del tenant (opcional)</span></div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Nombre</label>
+                <input class="form-control form-control-sm @Err("AdminName")" @bind="_create.AdminName" @bind:event="oninput" />
+                @if (HasError("AdminName")) { <div class="invalid-feedback d-block">@_errors["AdminName"]</div> }
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Email</label>
+                <input type="email" class="form-control form-control-sm @Err("AdminEmail")" @bind="_create.AdminEmail" @bind:event="oninput" />
+                @if (HasError("AdminEmail")) { <div class="invalid-feedback d-block">@_errors["AdminEmail"]</div> }
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Contraseña inicial</label>
+                <input type="password" autocomplete="new-password" class="form-control form-control-sm @Err("AdminPassword")" @bind="_create.AdminPassword" @bind:event="oninput" />
+                @if (HasError("AdminPassword")) { <div class="invalid-feedback d-block">@_errors["AdminPassword"]</div> }
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Confirmar contraseña</label>
+                <input type="password" autocomplete="new-password" class="form-control form-control-sm @Err("AdminConfirm")" @bind="_create.AdminConfirm" @bind:event="oninput" />
+                @if (HasError("AdminConfirm")) { <div class="invalid-feedback d-block">@_errors["AdminConfirm"]</div> }
+            </div>
+
+            <div class="col-12 d-flex gap-2 mt-2">
+                <button class="btn btn-sm btn-success" disabled="@_saving" @onclick="Create">Crear tenant</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => { _create = null; _errors.Clear(); }">Cancelar</button>
+            </div>
+        </div>
     </div>
+}
+
+@if (_loading)
+{
+    <div class="hf-loading"><div class="hf-loading-spinner"></div>Cargando tenants&hellip;</div>
 }
 else
 {
@@ -32,23 +109,52 @@ else
                     <th>Slug</th>
                     <th>Dominio</th>
                     <th>Estado</th>
-                    <th>Almacenamiento</th>
+                    <th>Usuarios</th>
+                    <th>Legajos</th>
+                    <th style="width:120px"></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (var tenant in _tenants)
                 {
-                    <tr>
-                        <td style="font-weight:600">@tenant.Name</td>
-                        <td><span class="hf-table-code">@tenant.Slug</span></td>
-                        <td style="color:var(--color-foreground-muted)">@tenant.PrimaryDomain</td>
-                        <td>
-                            <span class="@StatusClass(tenant.Status)">@StatusLabel(tenant.Status)</span>
-                        </td>
-                        <td>
-                            <span class="@StorageClass(tenant.StorageMode)">@StorageLabel(tenant.StorageMode)</span>
-                        </td>
-                    </tr>
+                    @if (_edit?.Id == tenant.Id)
+                    {
+                        <tr class="table-warning">
+                            <td><input class="form-control form-control-sm @Err("EditName")" @bind="_edit.Name" @bind:event="oninput" /></td>
+                            <td><span class="hf-table-code">@tenant.Slug</span></td>
+                            <td><input class="form-control form-control-sm" @bind="_edit.PrimaryDomain" @bind:event="oninput" /></td>
+                            <td>
+                                <select class="form-select form-select-sm" @bind="_edit.Status">
+                                    @foreach (var s in new[] { TenantStatus.Active, TenantStatus.Suspended, TenantStatus.Archived })
+                                    {
+                                        <option value="@s">@StatusLabel(s)</option>
+                                    }
+                                </select>
+                            </td>
+                            <td colspan="2" class="small text-muted">
+                                @if (_edit.Status != TenantStatus.Active && tenant.Status == TenantStatus.Active)
+                                {
+                                    <span class="text-danger">@_userCounts.GetValueOrDefault(tenant.Id) usuario(s) perderán el acceso de inmediato.</span>
+                                }
+                            </td>
+                            <td>
+                                <button class="btn btn-xs btn-success me-1" @onclick="SaveEdit">Guardar</button>
+                                <button class="btn btn-xs btn-outline-secondary" @onclick="() => { _edit = null; _errors.Clear(); }">✕</button>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        <tr>
+                            <td style="font-weight:600">@tenant.Name</td>
+                            <td><span class="hf-table-code">@tenant.Slug</span></td>
+                            <td style="color:var(--color-foreground-muted)">@tenant.PrimaryDomain</td>
+                            <td><span class="@StatusClass(tenant.Status)">@StatusLabel(tenant.Status)</span></td>
+                            <td>@_userCounts.GetValueOrDefault(tenant.Id)</td>
+                            <td>@_employeeCounts.GetValueOrDefault(tenant.Id)</td>
+                            <td><button class="btn btn-xs btn-outline-primary" @onclick="() => StartEdit(tenant)">Editar</button></td>
+                        </tr>
+                    }
                 }
             </tbody>
         </table>
@@ -56,38 +162,196 @@ else
 }
 
 @code {
-    private List<Tenant>? _tenants;
+    private static readonly Regex EmailPattern =
+        new(@"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+
+    private bool _loading = true;
+    private bool _saving;
+    private bool _slugTouched;
+    private string? _message;
+    private Dictionary<string, string> _errors = [];
+    private List<Tenant> _tenants = [];
+    private Dictionary<Guid, int> _userCounts = [];
+    private Dictionary<Guid, int> _employeeCounts = [];
+    private CreateForm? _create;
+    private EditForm? _edit;
 
     protected override async Task OnInitializedAsync()
     {
-        _tenants = await DbContext.Tenants.OrderBy(x => x.Name).ToListAsync();
+        await Reload();
+        _loading = false;
     }
 
-    private static string StatusClass(TenantStatus status) =>
-        status switch
+    private async Task Reload()
+    {
+        _tenants = await DbContext.Tenants.AsNoTracking().Where(t => !t.IsDeleted).OrderBy(x => x.Name).ToListAsync();
+        _userCounts = await DbContext.Users.Where(u => !u.IsArchived)
+            .GroupBy(u => u.TenantId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+        _employeeCounts = await DbContext.Employees.Where(e => !e.IsDeleted)
+            .GroupBy(e => e.TenantId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+    }
+
+    /// <summary>Releer el actor: solo un administrador global puede gestionar tenants.</summary>
+    private async Task<bool> IsGlobalAdminAsync()
+    {
+        var actor = await CurrentUser.GetAsync();
+        if (actor?.IsGlobalAdmin == true) return true;
+        _errors["General"] = "Solo un administrador global puede gestionar tenants.";
+        return false;
+    }
+
+    private void StartCreate()
+    {
+        _errors.Clear(); _message = null; _edit = null; _slugTouched = false;
+        _create = new CreateForm();
+    }
+
+    private void SuggestSlug()
+    {
+        if (!_slugTouched && _create is not null) _create.Slug = TenantRules.SuggestSlug(_create.Name);
+    }
+
+    private async Task Create()
+    {
+        if (_create is null || _saving) return;
+        _errors.Clear(); _message = null;
+        if (!await IsGlobalAdminAsync()) return;
+        _saving = true;
+        try
         {
-            TenantStatus.Active       => "hf-badge hf-badge-success",
-            TenantStatus.Provisioning => "hf-badge hf-badge-info",
-            TenantStatus.Suspended    => "hf-badge hf-badge-warning",
-            TenantStatus.Archived     => "hf-badge hf-badge-neutral",
-            _                        => "hf-badge hf-badge-neutral"
-        };
+            var name = _create.Name.Trim();
+            var slug = _create.Slug.Trim();
+            if (string.IsNullOrWhiteSpace(name)) _errors["Name"] = "El nombre es obligatorio.";
+            if (TenantRules.ValidateSlug(slug) is string slugError) _errors["Slug"] = slugError;
+            else if (await DbContext.Tenants.AnyAsync(t => t.Slug == slug)) _errors["Slug"] = "Ya existe un tenant con ese identificador.";
 
-    private static string StatusLabel(TenantStatus status) =>
-        status switch
-        {
-            TenantStatus.Active       => "Activo",
-            TenantStatus.Provisioning => "Provisionando",
-            TenantStatus.Suspended    => "Suspendido",
-            TenantStatus.Archived     => "Archivado",
-            _                        => status.ToString()
-        };
+            var withAdmin = !string.IsNullOrWhiteSpace(_create.AdminEmail) || !string.IsNullOrWhiteSpace(_create.AdminName);
+            if (withAdmin)
+            {
+                if (string.IsNullOrWhiteSpace(_create.AdminName)) _errors["AdminName"] = "El nombre es obligatorio.";
+                if (string.IsNullOrWhiteSpace(_create.AdminEmail) || !EmailPattern.IsMatch(_create.AdminEmail.Trim()))
+                    _errors["AdminEmail"] = "Ingrese un email válido.";
+                else if (await UserManager.FindByEmailAsync(_create.AdminEmail.Trim()) is not null)
+                    _errors["AdminEmail"] = "Ya existe un usuario con ese email.";
+                if (string.IsNullOrEmpty(_create.AdminPassword)) _errors["AdminPassword"] = "La contraseña es obligatoria.";
+                else if (_create.AdminPassword != _create.AdminConfirm) _errors["AdminConfirm"] = "Las contraseñas no coinciden.";
+            }
+            if (_errors.Count > 0) return;
 
-    private static string StorageClass(TenantStorageMode mode) =>
-        mode == TenantStorageMode.DedicatedDatabase
-            ? "hf-badge hf-badge-warning"
-            : "hf-badge hf-badge-info";
+            // Todo o nada: tenant, roles, geografía y administrador
+            await using var tx = await DbContext.Database.BeginTransactionAsync();
+            var tenant = new Tenant
+            {
+                Name          = name,
+                Slug          = slug,
+                PrimaryDomain = string.IsNullOrWhiteSpace(_create.PrimaryDomain) ? null : _create.PrimaryDomain.Trim(),
+                StorageMode   = TenantStorageMode.SharedDatabase,
+                Status        = TenantStatus.Active
+            };
+            DbContext.Tenants.Add(tenant);
+            await DbContext.SaveChangesAsync();
 
-    private static string StorageLabel(TenantStorageMode mode) =>
-        mode == TenantStorageMode.DedicatedDatabase ? "Dedicada" : "Compartida";
+            var adminRole = await TenantSetup.CreateBaseRolesAsync(DbContext, tenant.Id);
+            if (_create.SeedGeography)
+                await StartupInitializer.SeedGeographyAsync(DbContext, tenant.Id, NullLogger.Instance);
+
+            if (withAdmin)
+            {
+                var email = _create.AdminEmail!.Trim();
+                var user = new ApplicationUser
+                {
+                    UserName = email, Email = email, EmailConfirmed = true,
+                    DisplayName = _create.AdminName!.Trim(), TenantId = tenant.Id, LockoutEnabled = true
+                };
+                var result = await UserManager.CreateAsync(user, _create.AdminPassword!);
+                if (!result.Succeeded)
+                {
+                    await tx.RollbackAsync();
+                    DbContext.ChangeTracker.Clear();
+                    _errors["AdminPassword"] = string.Join(" ", result.Errors.Select(e => e.Description));
+                    return;
+                }
+                DbContext.UserTenantRoles.Add(new UserTenantRole { UserId = user.Id, RoleId = adminRole.Id });
+                await DbContext.SaveChangesAsync();
+            }
+
+            await tx.CommitAsync();
+            _message = withAdmin
+                ? $"Tenant {name} creado con su administrador {_create.AdminEmail!.Trim()}."
+                : $"Tenant {name} creado. Puede crear su administrador desde Usuarios.";
+            _create = null;
+            await Reload();
+        }
+        finally { _saving = false; }
+    }
+
+    private void StartEdit(Tenant t)
+    {
+        _errors.Clear(); _message = null; _create = null;
+        _edit = new EditForm { Id = t.Id, Name = t.Name, PrimaryDomain = t.PrimaryDomain, Status = t.Status };
+    }
+
+    private async Task SaveEdit()
+    {
+        if (_edit is null) return;
+        _errors.Clear(); _message = null;
+        if (!await IsGlobalAdminAsync()) return;
+        if (string.IsNullOrWhiteSpace(_edit.Name)) { _errors["EditName"] = "El nombre es obligatorio."; _errors["General"] = "El nombre es obligatorio."; return; }
+
+        var tenant = await DbContext.Tenants.FirstOrDefaultAsync(t => t.Id == _edit.Id && !t.IsDeleted);
+        if (tenant is null) return;
+        var previous = tenant.Status;
+        tenant.Name          = _edit.Name.Trim();
+        tenant.PrimaryDomain = string.IsNullOrWhiteSpace(_edit.PrimaryDomain) ? null : _edit.PrimaryDomain.Trim();
+        tenant.Status        = _edit.Status;
+        tenant.UpdatedAt     = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+
+        _message = previous != tenant.Status && !TenantRules.AllowsUserAccess(tenant.Status)
+            ? $"Tenant {tenant.Name} {StatusLabel(tenant.Status).ToLowerInvariant()}: sus usuarios ya no pueden ingresar."
+            : $"Tenant {tenant.Name} actualizado.";
+        _edit = null;
+        await Reload();
+    }
+
+    private bool HasError(string f) => _errors.ContainsKey(f);
+    private string Err(string f) => HasError(f) ? "is-invalid" : "";
+
+    private static string StatusClass(TenantStatus status) => status switch
+    {
+        TenantStatus.Active       => "hf-badge hf-badge-success",
+        TenantStatus.Provisioning => "hf-badge hf-badge-info",
+        TenantStatus.Suspended    => "hf-badge hf-badge-warning",
+        TenantStatus.Archived     => "hf-badge hf-badge-neutral",
+        _                         => "hf-badge hf-badge-neutral"
+    };
+
+    private static string StatusLabel(TenantStatus status) => status switch
+    {
+        TenantStatus.Active       => "Activo",
+        TenantStatus.Provisioning => "Provisionando",
+        TenantStatus.Suspended    => "Suspendido",
+        TenantStatus.Archived     => "Archivado",
+        _                         => status.ToString()
+    };
+
+    private sealed class CreateForm
+    {
+        public string Name { get; set; } = "";
+        public string Slug { get; set; } = "";
+        public string? PrimaryDomain { get; set; }
+        public bool SeedGeography { get; set; } = true;
+        public string? AdminName { get; set; }
+        public string? AdminEmail { get; set; }
+        public string? AdminPassword { get; set; }
+        public string? AdminConfirm { get; set; }
+    }
+
+    private sealed class EditForm
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public string? PrimaryDomain { get; set; }
+        public TenantStatus Status { get; set; }
+    }
 }

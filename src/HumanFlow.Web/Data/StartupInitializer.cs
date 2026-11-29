@@ -228,13 +228,7 @@ public static class StartupInitializer
         await db.SaveChangesAsync();
 
         // ── Roles ─────────────────────────────────────────────────────
-        db.HumanFlowRoles.AddRange(
-            new Role { TenantId = tenant.Id, Name = "Administrador RRHH", Description = "Acceso total al módulo de RRHH.", IsSystemRole = true, SystemKey = SystemRoleKeys.TenantAdmin },
-            new Role { TenantId = tenant.Id, Name = "Analista RRHH",      Description = "Gestión de legajos y contactos.",  IsSystemRole = true },
-            new Role { TenantId = tenant.Id, Name = "Auditor",             Description = "Solo lectura.",                    IsSystemRole = true }
-        );
-        await db.SaveChangesAsync();
-        await AssignDefaultRolePermissionsAsync(db, tenant.Id);
+        await TenantSetup.CreateBaseRolesAsync(db, tenant.Id);
 
         // ── Geografía ─────────────────────────────────────────────────
         await SeedGeographyAsync(db, tenant.Id, logger);
@@ -453,22 +447,6 @@ public static class StartupInitializer
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Permisos iniciales de los roles base (Administrador RRHH tiene todo por ser admin del tenant).</summary>
-    private static async Task AssignDefaultRolePermissionsAsync(ApplicationDbContext db, Guid tenantId)
-    {
-        var roles = await db.HumanFlowRoles.Where(r => r.TenantId == tenantId).ToListAsync();
-        void Grant(string roleName, IEnumerable<string> keys)
-        {
-            var role = roles.FirstOrDefault(r => r.Name == roleName);
-            if (role is null) return;
-            db.RolePermissions.AddRange(keys.Select(k => new RolePermission { RoleId = role.Id, PermissionKey = k }));
-        }
-        Grant("Administrador RRHH", Permissions.All.Select(p => p.Key));
-        Grant("Analista RRHH", Permissions.All.Where(p => !p.Key.StartsWith("compensation.")).Select(p => p.Key));
-        Grant("Auditor", Permissions.All.Where(p => !p.IsManage).Select(p => p.Key));
-        await db.SaveChangesAsync();
-    }
-
     private static async Task EnsureTenantAdminRolesAsync(ApplicationDbContext db, ILogger logger)
     {
         var tenantIds = await db.Tenants.Select(t => t.Id).ToListAsync();
@@ -500,7 +478,8 @@ public static class StartupInitializer
         await db.SaveChangesAsync();
     }
 
-    private static async Task SeedGeographyAsync(ApplicationDbContext db, Guid tenantId, ILogger logger)
+    /// <summary>Geografía de ejemplo (AR, CL, UY). También se usa al crear un tenant desde Tenants.</summary>
+    internal static async Task SeedGeographyAsync(ApplicationDbContext db, Guid tenantId, ILogger logger)
     {
         var gArgentina = new Country { TenantId = tenantId, Name = "Argentina", IsoCode = "AR", IsActive = true };
         var gChile     = new Country { TenantId = tenantId, Name = "Chile",     IsoCode = "CL", IsActive = true };

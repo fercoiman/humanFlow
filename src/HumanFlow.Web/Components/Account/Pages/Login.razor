@@ -137,6 +137,11 @@
             Logger.LogWarning("User account locked out.");
             RedirectManager.RedirectTo("Account/Lockout");
         }
+        else if (result.IsNotAllowed)
+        {
+            // Contraseña correcta, pero el usuario o su empresa están deshabilitados (HumanFlowSignInManager)
+            errorMessage = "Error: su usuario o su empresa no están habilitados. Comuníquese con el administrador.";
+        }
         else
         {
             errorMessage = "Error: email o contraseña incorrectos.";

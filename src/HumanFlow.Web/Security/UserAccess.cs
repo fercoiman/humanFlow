@@ -1,4 +1,5 @@
 ﻿using HumanFlow.Domain.Security;
+using HumanFlow.Domain.Tenancy;
 using HumanFlow.Web.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,7 +36,15 @@ public static class UserAccess
         return actor is null ? null : new UserAccessInfo(actor, await GetGrantedPermissionsAsync(db, userId, ct));
     }
 
-    /// <summary>Datos de autorización del usuario, leídos siempre de la base. Null si no existe o está archivado.</summary>
+    /// <summary>Los usuarios de un tenant suspendido o archivado no tienen acceso.</summary>
+    public static async Task<bool> TenantAllowsAccessAsync(ApplicationDbContext db, Guid tenantId, CancellationToken ct = default)
+    {
+        var status = await db.Tenants.Where(t => t.Id == tenantId && !t.IsDeleted)
+            .Select(t => (TenantStatus?)t.Status).FirstOrDefaultAsync(ct);
+        return status is TenantStatus s && TenantRules.AllowsUserAccess(s);
+    }
+
+    /// <summary>Datos de autorización del usuario, leídos siempre de la base. Null si no existe, está archivado o su tenant no está activo.</summary>
     public static async Task<UserActor?> GetActorAsync(ApplicationDbContext db, string userId, CancellationToken ct = default)
     {
         var user = await db.Users.AsNoTracking()
@@ -45,12 +54,13 @@ public static class UserAccess
         if (user is null) return null;
 
         var isGlobalAdmin = user.PlatformRole == PlatformRole.PlatformAdministrator;
+        if (!isGlobalAdmin && !await TenantAllowsAccessAsync(db, user.TenantId, ct)) return null;
         var isTenantAdmin = await TenantAdminUserIds(db).AnyAsync(id => id == userId, ct);
 
         // El admin global trabaja sobre el tenant elegido (si sigue existiendo); el resto, sobre el propio
         var tenantId = user.TenantId;
         if (isGlobalAdmin && user.WorkingTenantId is Guid working
-            && await db.Tenants.AnyAsync(t => t.Id == working && !t.IsDeleted, ct))
+            && await db.Tenants.AnyAsync(t => t.Id == working && !t.IsDeleted && t.Status != TenantStatus.Archived, ct))
             tenantId = working;
 
         return new UserActor(user.Id, tenantId,

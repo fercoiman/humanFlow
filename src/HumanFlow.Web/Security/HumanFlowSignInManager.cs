@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using HumanFlow.Web.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -14,15 +14,20 @@ public sealed class HumanFlowSignInManager(
         IOptions<IdentityOptions> optionsAccessor,
         ILogger<SignInManager<ApplicationUser>> logger,
         IAuthenticationSchemeProvider schemes,
-        IUserConfirmation<ApplicationUser> confirmation)
+        IUserConfirmation<ApplicationUser> confirmation,
+        ApplicationDbContext db)
     : SignInManager<ApplicationUser>(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
 {
+    /// <summary>Usuario habilitado: no archivado y con su tenant activo (el admin global no depende del tenant).</summary>
+    private async Task<bool> IsEnabledAsync(ApplicationUser user)
+        => !user.IsArchived && (user.IsGlobalAdmin || await UserAccess.TenantAllowsAccessAsync(db, user.TenantId));
+
     public override async Task<bool> CanSignInAsync(ApplicationUser user)
-        => !user.IsArchived && await base.CanSignInAsync(user);
+        => await IsEnabledAsync(user) && await base.CanSignInAsync(user);
 
     public override async Task<ApplicationUser?> ValidateSecurityStampAsync(ClaimsPrincipal? principal)
     {
         var user = await base.ValidateSecurityStampAsync(principal);
-        return user is { IsArchived: false } ? user : null;
+        return user is not null && await IsEnabledAsync(user) ? user : null;
     }
 }
