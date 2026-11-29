@@ -1,0 +1,77 @@
+@using System.Security.Claims
+@using HumanFlow.Domain.Tenancy
+@using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
+@using Microsoft.EntityFrameworkCore
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+@* Tenant actual. Un administrador global puede cambiar el tenant con el que trabaja.
+   Usa su propio scope de base: en el prerender corre en paralelo con la página. *@
+@if (_actor is not null)
+{
+    <div class="hf-tenant-switcher" style="padding:.5rem .75rem .75rem">
+        <div style="font-size:.6875rem;text-transform:uppercase;letter-spacing:.05em;color:var(--color-foreground-muted)">Tenant</div>
+        @if (_actor.IsGlobalAdmin && _tenants.Count > 1)
+        {
+            <select class="form-select form-select-sm" aria-label="Tenant de trabajo"
+                    value="@_actor.TenantId" @onchange="ChangeTenant">
+                @foreach (var t in _tenants)
+                {
+                    <option value="@t.Id" selected="@(t.Id == _actor.TenantId)">@t.Name</option>
+                }
+            </select>
+        }
+        else
+        {
+            <div style="font-weight:600;font-size:.875rem">@_tenants.FirstOrDefault(t => t.Id == _actor.TenantId)?.Name</div>
+        }
+    </div>
+}
+
+@code {
+    private HumanFlow.Domain.Security.UserActor? _actor;
+    private List<Tenant> _tenants = [];
+
+    private async Task<string?> UserIdAsync()
+        => (await AuthStateProvider.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserIdAsync();
+        if (userId is null) return;
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        _actor = await UserAccess.GetActorAsync(db, userId);
+        if (_actor is null) return;
+        var actor = _actor;
+        _tenants = await db.Tenants.AsNoTracking()
+            .Where(t => !t.IsDeleted && (actor.IsGlobalAdmin || t.Id == actor.TenantId))
+            .OrderBy(t => t.Name)
+            .ToListAsync();
+    }
+
+    private async Task ChangeTenant(ChangeEventArgs e)
+    {
+        // Se vuelve a verificar contra la base: solo un admin global puede cambiar de tenant
+        var userId = await UserIdAsync();
+        if (userId is null || !Guid.TryParse(e.Value?.ToString(), out var tenantId)) return;
+        await using (var scope = ScopeFactory.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var actor = await UserAccess.GetActorAsync(db, userId);
+            if (actor is null || !actor.IsGlobalAdmin) return;
+            if (!await db.Tenants.AnyAsync(t => t.Id == tenantId && !t.IsDeleted)) return;
+            var user = await db.Users.FirstAsync(u => u.Id == userId);
+            user.WorkingTenantId = tenantId == user.TenantId ? null : tenantId;
+            await db.SaveChangesAsync();
+        }
+
+        // Recarga completa: todas las páginas toman el tenant nuevo. Un detalle de otro tenant
+        // no se puede abrir, así que se vuelve al inicio.
+        var path = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        var target = path.Count(c => c == '/') >= 1 && Guid.TryParse(path.Split('/').Last().Split('?')[0], out _) ? "" : path;
+        NavigationManager.NavigateTo(NavigationManager.BaseUri + target, forceLoad: true);
+    }
+}

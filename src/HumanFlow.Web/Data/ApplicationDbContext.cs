@@ -79,6 +79,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasOne<Employee>().WithMany()
                   .HasForeignKey(x => x.EmployeeId).IsRequired(false)
                   .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Tenant>().WithMany()
+                  .HasForeignKey(x => x.WorkingTenantId).IsRequired(false)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<RolePermission>(entity =>

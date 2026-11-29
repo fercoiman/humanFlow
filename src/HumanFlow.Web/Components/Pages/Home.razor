@@ -1,72 +1,62 @@
 @page "/"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using HumanFlow.Domain.Security
 @using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbContext DbContext
+@inject CurrentUserService CurrentUser
 
-<PageTitle>HumanFlow — Dashboard</PageTitle>
+<PageTitle>HumanFlow — Inicio</PageTitle>
 
 <div class="hf-page-header">
     <div>
-        <h1>Dashboard</h1>
-        <p class="hf-page-subtitle">MVP fundacional para administrar tenants, seguridad, legajos, contactos y datos maestros de RRHH.</p>
+        <h1>Inicio</h1>
+        <p class="hf-page-subtitle">@_tenantName</p>
     </div>
 </div>
 
-<div class="hf-kpi-grid">
-    <a class="hf-kpi-card hf-kpi-accent-blue" href="admin/tenants">
-        <div class="hf-kpi-label">Tenants</div>
-        <div class="hf-kpi-value">@_tenantCount</div>
-        <div class="hf-kpi-action">Administrar tenants</div>
-    </a>
-    <a class="hf-kpi-card hf-kpi-accent-green" href="employees">
-        <div class="hf-kpi-label">Legajos</div>
-        <div class="hf-kpi-value">@_employeeCount</div>
-        <div class="hf-kpi-action">Ver empleados</div>
-    </a>
-    <a class="hf-kpi-card hf-kpi-accent-sky" href="contacts">
-        <div class="hf-kpi-label">Contactos</div>
-        <div class="hf-kpi-value">@_contactCount</div>
-        <div class="hf-kpi-action">Ver contactos</div>
-    </a>
-    <a class="hf-kpi-card hf-kpi-accent-amber" href="admin/roles">
-        <div class="hf-kpi-label">Roles</div>
-        <div class="hf-kpi-value">@_roleCount</div>
-        <div class="hf-kpi-action">Ver roles</div>
-    </a>
-</div>
-
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
-    <div class="hf-section">
-        <div class="hf-section-header">
-            <h2 class="hf-section-title">Alcance visible del MVP</h2>
-        </div>
-        <div class="hf-section-body">
-            <ul class="hf-info-list">
-                <li>Modelo multi-tenant híbrido con tenants compartidos y dedicados.</li>
-                <li>Legajo fundacional de empleados con estado laboral y datos principales.</li>
-                <li>Contactos internos y externos reutilizables.</li>
-                <li>Roles base, permisos granulares y usuario administrador demo.</li>
-                <li>Datos maestros iniciales de áreas y puestos.</li>
-            </ul>
-        </div>
+@if (_access is not null)
+{
+    <div class="hf-kpi-grid">
+        @if (_access.Actor.IsGlobalAdmin)
+        {
+            <a class="hf-kpi-card hf-kpi-accent-blue" href="admin/tenants">
+                <div class="hf-kpi-label">Tenants</div>
+                <div class="hf-kpi-value">@_tenantCount</div>
+                <div class="hf-kpi-action">Administrar tenants</div>
+            </a>
+        }
+        @if (_access.Can(Permissions.EmployeesRead))
+        {
+            <a class="hf-kpi-card hf-kpi-accent-green" href="employees">
+                <div class="hf-kpi-label">Legajos</div>
+                <div class="hf-kpi-value">@_employeeCount</div>
+                <div class="hf-kpi-action">Ver empleados</div>
+            </a>
+        }
+        @if (_access.Can(Permissions.ContactsRead))
+        {
+            <a class="hf-kpi-card hf-kpi-accent-sky" href="contacts">
+                <div class="hf-kpi-label">Contactos</div>
+                <div class="hf-kpi-value">@_contactCount</div>
+                <div class="hf-kpi-action">Ver contactos</div>
+            </a>
+        }
+        @if (UserManagementPolicy.CanAccessUsersAdmin(_access.Actor))
+        {
+            <a class="hf-kpi-card hf-kpi-accent-amber" href="admin/roles">
+                <div class="hf-kpi-label">Roles</div>
+                <div class="hf-kpi-value">@_roleCount</div>
+                <div class="hf-kpi-action">Ver roles</div>
+            </a>
+        }
     </div>
-
-    <div class="hf-section">
-        <div class="hf-section-header">
-            <h2 class="hf-section-title">Acceso demo</h2>
-        </div>
-        <div class="hf-section-body">
-            <dl class="hf-demo-cred">
-                <dt>Usuario</dt>
-                <dd>admin@humanflow.local</dd>
-                <dt>Contraseña</dt>
-                <dd>HumanFlow123!</dd>
-            </dl>
-        </div>
-    </div>
-</div>
+}
 
 @code {
+    private UserAccessInfo? _access;
+    private string _tenantName = "";
     private int _tenantCount;
     private int _employeeCount;
     private int _contactCount;
@@ -74,9 +64,14 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _tenantCount = await DbContext.Tenants.CountAsync();
-        _employeeCount = await DbContext.Employees.CountAsync();
-        _contactCount = await DbContext.Contacts.CountAsync();
-        _roleCount = await DbContext.HumanFlowRoles.CountAsync();
+        _access = await CurrentUser.GetAccessAsync();
+        if (_access is null) return;
+        var tenantId = _access.Actor.TenantId;
+
+        _tenantName    = await DbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync() ?? "";
+        _tenantCount   = _access.Actor.IsGlobalAdmin ? await DbContext.Tenants.CountAsync(t => !t.IsDeleted) : 0;
+        _employeeCount = await DbContext.Employees.CountAsync(e => e.TenantId == tenantId && !e.IsDeleted);
+        _contactCount  = await DbContext.Contacts.CountAsync(c => c.TenantId == tenantId && !c.IsDeleted);
+        _roleCount     = await DbContext.HumanFlowRoles.CountAsync(r => r.TenantId == tenantId && !r.IsDeleted);
     }
 }

@@ -1375,6 +1375,9 @@ namespace HumanFlow.Web.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<Guid?>("WorkingTenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmployeeId");
@@ -1388,6 +1391,8 @@ namespace HumanFlow.Web.Data.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("WorkingTenantId");
 
                     b.HasIndex("TenantId", "EmployeeId")
                         .IsUnique()
@@ -1673,6 +1678,11 @@ namespace HumanFlow.Web.Data.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("HumanFlow.Domain.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("WorkingTenantId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("HumanFlow.Web.Data.EmployeeNumberSequence", b =>

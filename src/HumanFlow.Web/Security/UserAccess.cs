@@ -1,4 +1,4 @@
-using HumanFlow.Domain.Security;
+﻿using HumanFlow.Domain.Security;
 using HumanFlow.Web.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,12 +40,20 @@ public static class UserAccess
     {
         var user = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId && !u.IsArchived)
-            .Select(u => new { u.Id, u.TenantId, u.PlatformRole })
+            .Select(u => new { u.Id, u.TenantId, u.PlatformRole, u.WorkingTenantId })
             .FirstOrDefaultAsync(ct);
         if (user is null) return null;
 
+        var isGlobalAdmin = user.PlatformRole == PlatformRole.PlatformAdministrator;
         var isTenantAdmin = await TenantAdminUserIds(db).AnyAsync(id => id == userId, ct);
-        return new UserActor(user.Id, user.TenantId,
+
+        // El admin global trabaja sobre el tenant elegido (si sigue existiendo); el resto, sobre el propio
+        var tenantId = user.TenantId;
+        if (isGlobalAdmin && user.WorkingTenantId is Guid working
+            && await db.Tenants.AnyAsync(t => t.Id == working && !t.IsDeleted, ct))
+            tenantId = working;
+
+        return new UserActor(user.Id, tenantId,
             IsGlobalAdmin: user.PlatformRole == PlatformRole.PlatformAdministrator,
             IsTenantAdmin: isTenantAdmin);
     }

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using HumanFlow.Domain.Security;
 
 namespace HumanFlow.Web.Data;
@@ -11,6 +11,12 @@ public class ApplicationUser : IdentityUser
 
     /// <summary>Tenant al que pertenece el usuario (también los administradores globales).</summary>
     public Guid TenantId { get; set; }
+
+    /// <summary>
+    /// Tenant con el que trabaja un administrador global en las pantallas del día a día
+    /// (legajos, contactos, reclutamiento, etc.). Null = su propio tenant. Se ignora para el resto.
+    /// </summary>
+    public Guid? WorkingTenantId { get; set; }
 
     /// <summary>Legajo vinculado (opcional, único por tenant).</summary>
     public Guid? EmployeeId { get; set; }

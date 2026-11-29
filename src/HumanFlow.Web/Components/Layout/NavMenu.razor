@@ -14,6 +14,10 @@
     <span class="hf-brand-text">Human<span>Flow</span></span>
 </a>
 
+<AuthorizeView Context="tenantContext">
+    <TenantSwitcher @rendermode="InteractiveServer" />
+</AuthorizeView>
+
 <nav class="hf-nav">
     <span class="hf-nav-section-label">Principal</span>
 
