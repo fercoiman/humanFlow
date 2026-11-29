@@ -4,6 +4,7 @@ using HumanFlow.Domain.Common;
 using HumanFlow.Domain.Contacts;
 using HumanFlow.Domain.Employees;
 using HumanFlow.Domain.Geography;
+using HumanFlow.Domain.Labor;
 using HumanFlow.Domain.Organization;
 using HumanFlow.Domain.Recruitment;
 using HumanFlow.Domain.Security;
@@ -38,6 +39,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Locality> Localities => Set<Locality>();
     public DbSet<SalaryHistory> SalaryHistories => Set<SalaryHistory>();
     public DbSet<EmployeeLeave> EmployeeLeaves => Set<EmployeeLeave>();
+    public DbSet<Holiday> Holidays => Set<Holiday>();
 
     // ── Aislamiento por tenant ─────────────────────────────────────────
     // Cerrado por defecto: sin tenant asignado (Guid.Empty) no se ve ninguna fila de entidades
@@ -127,6 +129,12 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasOne<Role>().WithMany()
                   .HasForeignKey(x => x.RoleId)
                   .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Holiday>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Date }).IsUnique().HasFilter("[IsDeleted] = 0");
+            entity.Property(x => x.Name).HasMaxLength(200);
         });
 
         builder.Entity<EmployeeLeave>(entity =>

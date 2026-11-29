@@ -1,6 +1,7 @@
 ﻿using HumanFlow.Domain.Contacts;
 using HumanFlow.Domain.Employees;
 using HumanFlow.Domain.Geography;
+using HumanFlow.Domain.Labor;
 using HumanFlow.Domain.Organization;
 using HumanFlow.Domain.Recruitment;
 using HumanFlow.Domain.Security;
@@ -73,6 +74,7 @@ public static class StartupInitializer
 
             await EnsureTenantAdminRolesAsync(db, logger);
             await SyncPermissionCatalogAsync(db);
+            await EnsureHolidaysAsync(db, logger);
             return;
         }
 
@@ -83,6 +85,7 @@ public static class StartupInitializer
         await CreateSchemaAsync(db, logger);
         await SyncPermissionCatalogAsync(db);
         await SeedDemoDataAsync(db, userManager, logger);
+        await EnsureHolidaysAsync(db, logger);
 
         logger.LogInformation(
             "HumanFlow: sistema inicializado correctamente con datos de demostración.");
@@ -448,6 +451,25 @@ public static class StartupInitializer
         }
         db.PermissionDefinitions.RemoveRange(existing.Where(e => !Permissions.IsKnown(e.Key)));
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>Tenants de Argentina: carga los feriados nacionales del año en curso y del siguiente si no tienen ninguno.</summary>
+    private static async Task EnsureHolidaysAsync(ApplicationDbContext db, ILogger logger)
+    {
+        var year = DateTime.Today.Year;
+        var tenantIds = await db.Tenants
+            .Where(t => t.CountryCode == LeaveCompliance.Argentina && !t.IsDeleted)
+            .Select(t => t.Id)
+            .ToListAsync();
+        foreach (var tenantId in tenantIds)
+            foreach (var y in new[] { year, year + 1 })
+            {
+                var from = new DateOnly(y, 1, 1);
+                var to   = new DateOnly(y, 12, 31);
+                if (await db.Holidays.AnyAsync(h => h.TenantId == tenantId && h.Date >= from && h.Date <= to)) continue;
+                var added = await TenantSetup.SeedArgentineHolidaysAsync(db, tenantId, y);
+                logger.LogInformation("HumanFlow: {Count} feriados de {Year} cargados para el tenant {TenantId}.", added, y, tenantId);
+            }
     }
 
     private static async Task EnsureTenantAdminRolesAsync(ApplicationDbContext db, ILogger logger)

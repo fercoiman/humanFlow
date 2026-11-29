@@ -1512,6 +1512,7 @@ else
     private Guid? _annulLeaveId;
     // Legislación laboral del país del tenant (Argentina: LCT 20.744)
     private string? _tenantCountry;
+    private IReadOnlySet<DateOnly> _nonWorkingDays = ArgentinaLct.NoHolidays;
     private bool _appliesLct => LeaveCompliance.AppliesArgentineLaw(_tenantCountry);
     private IReadOnlyList<string> _leaveWarnings = [];
     private string? _leaveOverrideReason;
@@ -1532,6 +1533,11 @@ else
         await LeaveScheduler.ApplyDueAsync(DbContext, Id);
         _employee = await DbContext.Employees.FirstOrDefaultAsync(e => e.Id == Id && e.TenantId == tenantId && !e.IsDeleted);
         _tenantCountry = await DbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
+        _nonWorkingDays = (await DbContext.Holidays
+                .Where(h => h.TenantId == tenantId && h.IsDayOff && !h.IsDeleted)
+                .Select(h => h.Date)
+                .ToListAsync())
+            .ToHashSet();
 
         if (_employee is not null)
         {
@@ -2332,7 +2338,8 @@ else
             SeniorityDate       = _employee!.EffectiveSeniorityDate,
             EmploymentStart     = EmploymentStart(),
             HasFamilyDependents = _employee.HasFamilyDependents,
-            Others              = OtherLeaveRecords(excludeId)
+            Others              = OtherLeaveRecords(excludeId),
+            NonWorkingDays      = _nonWorkingDays
         });
 
     private List<LeaveRecord> OtherLeaveRecords(Guid? excludeId)
@@ -2355,7 +2362,7 @@ else
 
     private string VacationBalanceText(int year, Guid? excludeId)
     {
-        var entitled = ArgentinaLct.VacationEntitlement(_employee!.EffectiveSeniorityDate, EmploymentStart(), year);
+        var entitled = ArgentinaLct.VacationEntitlement(_employee!.EffectiveSeniorityDate, EmploymentStart(), year, _nonWorkingDays);
         var taken = ArgentinaLct.VacationDaysTaken(OtherLeaveRecords(excludeId), year);
         return $"Vacaciones del período {year}: corresponden {LctDays(entitled)}, tomados {taken}, disponibles {Math.Max(0, entitled - taken)} (LCT art. 150).";
     }

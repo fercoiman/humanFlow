@@ -1,4 +1,4 @@
-using HumanFlow.Domain.Employees;
+﻿using HumanFlow.Domain.Employees;
 
 namespace HumanFlow.Domain.Labor;
 
@@ -24,6 +24,8 @@ public sealed record LeaveContext
     public DateOnly? EmploymentStart { get; init; }
     public bool HasFamilyDependents { get; init; }
     public IReadOnlyList<LeaveRecord> Others { get; init; } = [];
+    /// <summary>Feriados y días no trabajados del calendario del tenant.</summary>
+    public IReadOnlySet<DateOnly> NonWorkingDays { get; init; } = ArgentinaLct.NoHolidays;
 
     /// <summary>Fin exclusivo: la reincorporación real o, si no hay, la prevista.</summary>
     public DateOnly? End => Return ?? ExpectedReturn;
@@ -45,10 +47,12 @@ public static class LeaveCompliance
 /// <summary>
 /// Licencias de la Ley de Contrato de Trabajo 20.744, con las modificaciones de la Ley 27.802 (2026).
 /// La LCT fija mínimos: el convenio colectivo o la empresa pueden otorgar más, por eso todo se informa
-/// como advertencia y nunca bloquea. Los días hábiles se aproximan como lunes a viernes, sin feriados.
+/// como advertencia y nunca bloquea. Días hábiles: lunes a viernes, sin los feriados del calendario del tenant.
 /// </summary>
 public static class ArgentinaLct
 {
+    public static readonly IReadOnlySet<DateOnly> NoHolidays = new HashSet<DateOnly>();
+
     public const int VacationMinSegment   = 7;   // art. 154, fraccionamiento (Ley 27.802)
     public const int VacationNoticeDays   = 30;  // art. 154, notificación (Ley 27.802)
     public const int StudyDaysPerYear     = 10;  // art. 158 e)
@@ -72,7 +76,8 @@ public static class ArgentinaLct
     /// Días que corresponden en el período. Si en el año no trabajó la mitad de los días hábiles,
     /// corresponde un día cada veinte trabajados (art. 153).
     /// </summary>
-    public static int VacationEntitlement(DateOnly? seniorityDate, DateOnly? employmentStart, int year)
+    public static int VacationEntitlement(DateOnly? seniorityDate, DateOnly? employmentStart, int year,
+                                          IReadOnlySet<DateOnly>? nonWorkingDays = null)
     {
         var start = employmentStart ?? seniorityDate;
         if (start is not DateOnly from) return 0;
@@ -82,17 +87,26 @@ public static class ArgentinaLct
 
         var byLaw = VacationDaysBySeniority(seniorityDate ?? from, year);
         if (from <= jan1) return byLaw;
-        var worked = CountWeekdays(from, nextJan1);
-        var total  = CountWeekdays(jan1, nextJan1);
+        var worked = CountWorkingDays(from, nextJan1, nonWorkingDays);
+        var total  = CountWorkingDays(jan1, nextJan1, nonWorkingDays);
         return worked * 2 >= total ? byLaw : worked / 20;
     }
 
-    public static bool WorkedLessThanHalfYear(DateOnly? employmentStart, int year)
+    public static bool WorkedLessThanHalfYear(DateOnly? employmentStart, int year, IReadOnlySet<DateOnly>? nonWorkingDays = null)
     {
         if (employmentStart is not DateOnly from) return false;
         var jan1 = new DateOnly(year, 1, 1);
         var nextJan1 = new DateOnly(year + 1, 1, 1);
-        return from > jan1 && from < nextJan1 && CountWeekdays(from, nextJan1) * 2 < CountWeekdays(jan1, nextJan1);
+        return from > jan1 && from < nextJan1
+            && CountWorkingDays(from, nextJan1, nonWorkingDays) * 2 < CountWorkingDays(jan1, nextJan1, nonWorkingDays);
+    }
+
+    /// <summary>Las vacaciones comienzan el lunes, o el primer día hábil de esa semana si el lunes es feriado (art. 151).</summary>
+    public static bool IsValidVacationStart(DateOnly start, IReadOnlySet<DateOnly>? nonWorkingDays = null)
+    {
+        var day = start.AddDays(-(((int)start.DayOfWeek + 6) % 7)); // lunes de esa semana
+        while (!IsWorkingDay(day, nonWorkingDays) && day < start) day = day.AddDays(1);
+        return day == start && IsWorkingDay(start, nonWorkingDays);
     }
 
     /// <summary>Período vacacional por la fecha de inicio: octubre a diciembre y mayo a septiembre son del año; enero a abril, del anterior.</summary>
@@ -155,13 +169,13 @@ public static class ArgentinaLct
     private static void CheckVacation(LeaveContext c, List<string> w)
     {
         var year = c.VacationYear ?? DefaultVacationYear(c.Start);
-        var entitled = VacationEntitlement(c.SeniorityDate, c.EmploymentStart, year);
+        var entitled = VacationEntitlement(c.SeniorityDate, c.EmploymentStart, year, c.NonWorkingDays);
         if (c.Days is int days)
         {
             var taken = VacationDaysTaken(c.Others, year) + days;
             if (taken > entitled)
             {
-                var basis = WorkedLessThanHalfYear(c.EmploymentStart, year) ? "arts. 150 y 153" : "art. 150";
+                var basis = WorkedLessThanHalfYear(c.EmploymentStart, year, c.NonWorkingDays) ? "arts. 150 y 153" : "art. 150";
                 w.Add($"Con esta licencia se toman {DaysText(taken)} de vacaciones del período {year} y por ley corresponden {entitled} ({basis}). "
                     + "Los días adicionales solo corresponden si los otorga el convenio o la empresa.");
             }
@@ -173,7 +187,7 @@ public static class ArgentinaLct
 
         if (!InVacationSeason(c.Start))
             w.Add("Las vacaciones se otorgan entre el 1/10 y el 30/4; fuera de ese período requieren acuerdo de partes (art. 154).");
-        if (c.Start.DayOfWeek != DayOfWeek.Monday)
+        if (!IsValidVacationStart(c.Start, c.NonWorkingDays))
             w.Add("Las vacaciones deben comenzar un lunes, o el día hábil siguiente si el lunes es feriado (art. 151).");
         if (c.IsNew && c.Start.DayNumber - c.Today.DayNumber < VacationNoticeDays)
             w.Add("Las vacaciones deben notificarse con al menos 30 días de anticipación (art. 154, Ley 27.802).");
@@ -250,16 +264,22 @@ public static class ArgentinaLct
     /// <summary>Nacimiento y fallecimiento deben incluir al menos un día hábil (art. 160).</summary>
     private static void CheckWorkingDay(LeaveContext c, List<string> w)
     {
-        if (c.End is DateOnly end && end > c.Start && CountWeekdays(c.Start, end) == 0)
+        if (c.End is DateOnly end && end > c.Start && CountWorkingDays(c.Start, end, c.NonWorkingDays) == 0)
             w.Add("La licencia debe incluir al menos un día hábil (art. 160).");
     }
 
     /// <summary>Días de lunes a viernes en [from, toExclusive).</summary>
-    public static int CountWeekdays(DateOnly from, DateOnly toExclusive)
+    public static int CountWeekdays(DateOnly from, DateOnly toExclusive) => CountWorkingDays(from, toExclusive, null);
+
+    public static bool IsWorkingDay(DateOnly d, IReadOnlySet<DateOnly>? nonWorkingDays)
+        => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && nonWorkingDays?.Contains(d) != true;
+
+    /// <summary>Días hábiles en [from, toExclusive): lunes a viernes que no son feriados del tenant.</summary>
+    public static int CountWorkingDays(DateOnly from, DateOnly toExclusive, IReadOnlySet<DateOnly>? nonWorkingDays)
     {
         var count = 0;
         for (var d = from; d < toExclusive; d = d.AddDays(1))
-            if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) count++;
+            if (IsWorkingDay(d, nonWorkingDays)) count++;
         return count;
     }
 
