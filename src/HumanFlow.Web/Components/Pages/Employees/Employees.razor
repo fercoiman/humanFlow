@@ -1,4 +1,7 @@
-@page "/employees"
+﻿@page "/employees"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using HumanFlow.Web.Security
+@inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
 @using HumanFlow.Domain.Employees
 @using HumanFlow.Domain.Geography
@@ -233,7 +236,7 @@ else
     private async Task LoadAll()
     {
         _loading = true;
-        var tid = await DbContext.Tenants.OrderBy(t => t.CreatedAt).Select(t => t.Id).FirstOrDefaultAsync();
+        var tid = await CurrentUser.GetTenantIdAsync();
 
         _employees = await DbContext.Employees
             .Where(e => e.TenantId == tid && !e.IsDeleted)
@@ -286,7 +289,7 @@ else
         _formError = null;
         if (!Validate()) return;
 
-        var tid = await DbContext.Tenants.OrderBy(t => t.CreatedAt).Select(t => t.Id).FirstOrDefaultAsync();
+        var tid = await CurrentUser.GetTenantIdAsync();
         var totalCount = await DbContext.Employees.CountAsync(e => e.TenantId == tid);
         var empNumber = $"EMP-{totalCount + 1:D4}";
 

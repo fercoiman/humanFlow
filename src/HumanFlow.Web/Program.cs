@@ -1,9 +1,11 @@
-using Microsoft.AspNetCore.Components.Authorization;
+﻿using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using HumanFlow.Web.Components;
 using HumanFlow.Web.Components.Account;
 using HumanFlow.Web.Data;
+using HumanFlow.Web.Security;
+using Microsoft.AspNetCore.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -56,8 +58,20 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
         options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
-    .AddSignInManager()
+    .AddSignInManager<HumanFlowSignInManager>()
     .AddDefaultTokenProviders();
+
+// Validar la cookie contra la base en cada request: un usuario archivado
+// (o con el security stamp cambiado) pierde el acceso de inmediato.
+builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(Policies.UsersAdmin,  p => p.RequireAuthenticatedUser().AddRequirements(new UsersAdminRequirement()));
+    options.AddPolicy(Policies.GlobalAdmin, p => p.RequireAuthenticatedUser().AddRequirements(new GlobalAdminRequirement()));
+});
+builder.Services.AddScoped<IAuthorizationHandler, AdminRequirementHandler>();
+builder.Services.AddScoped<CurrentUserService>();
 
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 

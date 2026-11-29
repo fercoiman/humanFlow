@@ -1,47 +1,593 @@
 @page "/admin/users"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.UsersAdmin)]
+@rendermode InteractiveServer
+@using System.Text.RegularExpressions
+@using HumanFlow.Domain.Employees
+@using HumanFlow.Domain.Security
+@using HumanFlow.Domain.Tenancy
 @using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
+@using Microsoft.AspNetCore.Identity
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbContext DbContext
+@inject UserManager<ApplicationUser> UserManager
+@inject CurrentUserService CurrentUser
 
-<PageTitle>Usuarios</PageTitle>
+<PageTitle>Usuarios — HumanFlow</PageTitle>
 
-<h1>Usuarios</h1>
-<p class="text-muted">Usuarios locales iniciales, preparados para convivir luego con SSO por tenant.</p>
+<div class="hf-page-header">
+    <div>
+        <h1>Usuarios</h1>
+        <p class="hf-page-subtitle">
+            @(_actor?.IsGlobalAdmin == true
+                ? "Usuarios de todos los tenants."
+                : "Usuarios de su tenant.")
+        </p>
+    </div>
+</div>
 
-@if (_users is null)
+@if (_loading)
 {
-    <p>Cargando...</p>
+    <div class="hf-loading"><div class="hf-loading-spinner"></div>Cargando&hellip;</div>
 }
 else
 {
-    <table class="table table-hover align-middle">
-        <thead>
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            @if (_actor!.IsGlobalAdmin)
+            {
+                <select class="form-select form-select-sm" style="width:auto" @bind="_tenantFilter" @bind:after="ReloadUsers">
+                    <option value="">Todos los tenants</option>
+                    @foreach (var t in _tenants)
+                    {
+                        <option value="@t.Id">@t.Name</option>
+                    }
+                </select>
+            }
+            <div class="form-check mb-0">
+                <input type="checkbox" class="form-check-input" id="showArchived" @bind="_showArchived" @bind:after="ReloadUsers" />
+                <label class="form-check-label" for="showArchived">Mostrar archivados</label>
+            </div>
+            <span class="text-muted small">@_users.Count usuario(s)</span>
+        </div>
+        <button class="btn btn-sm btn-primary" @onclick="StartCreate">+ Nuevo usuario</button>
+    </div>
+
+    @if (_message is not null)
+    {
+        <div class="alert alert-success py-2 small">@_message</div>
+    }
+    @if (HasError("General"))
+    {
+        <div class="alert alert-danger py-2 small">@_errors["General"]</div>
+    }
+
+    @if (_form is not null)
+    {
+        var formTenant = ParseGuid(_form.TenantId);
+        <div class="hf-add-form mb-3">
+            <div class="hf-add-form-title">@(_form.UserId is null ? "Nuevo usuario" : "Editar usuario")</div>
+            <div class="row g-2">
+                <div class="col-sm-4">
+                    <label class="form-label form-label-sm mb-1">Nombre *</label>
+                    <input class="form-control form-control-sm @ErrClass("DisplayName")" @bind="_form.DisplayName" @bind:event="oninput" />
+                    @if (HasError("DisplayName")) { <div class="invalid-feedback d-block">@_errors["DisplayName"]</div> }
+                </div>
+                <div class="col-sm-4">
+                    <label class="form-label form-label-sm mb-1">Email *</label>
+                    <input type="email" class="form-control form-control-sm @ErrClass("Email")" @bind="_form.Email" @bind:event="oninput" />
+                    @if (HasError("Email")) { <div class="invalid-feedback d-block">@_errors["Email"]</div> }
+                </div>
+                <div class="col-sm-4">
+                    <label class="form-label form-label-sm mb-1">Tenant *</label>
+                    @if (_actor.IsGlobalAdmin && _form.UserId is null)
+                    {
+                        <select class="form-select form-select-sm @ErrClass("TenantId")" @bind="_form.TenantId" @bind:after="OnFormTenantChanged">
+                            <option value="">-- Seleccione --</option>
+                            @foreach (var t in _tenants)
+                            {
+                                <option value="@t.Id">@t.Name</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input class="form-control form-control-sm" value="@TenantName(formTenant)" disabled />
+                    }
+                    @if (HasError("TenantId")) { <div class="invalid-feedback d-block">@_errors["TenantId"]</div> }
+                </div>
+
+                <div class="col-sm-6">
+                    <label class="form-label form-label-sm mb-1">Roles</label>
+                    @{ var tenantRoles = RolesOf(formTenant); }
+                    @if (tenantRoles.Count == 0)
+                    {
+                        <div class="text-muted small">@(formTenant is null ? "Seleccione un tenant." : "El tenant no tiene roles.")</div>
+                    }
+                    @foreach (var r in tenantRoles)
+                    {
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" id="role-@r.Id"
+                                   checked="@_form.RoleIds.Contains(r.Id)"
+                                   @onchange="e => ToggleRole(r.Id, (bool)e.Value!)" />
+                            <label class="form-check-label" for="role-@r.Id">
+                                @r.Name
+                                @if (r.SystemKey == SystemRoleKeys.TenantAdmin) { <span class="badge bg-primary ms-1">Admin del tenant</span> }
+                            </label>
+                        </div>
+                    }
+                    @if (_actor.IsGlobalAdmin)
+                    {
+                        <div class="form-check mt-2">
+                            <input type="checkbox" class="form-check-input" id="globalAdmin" @bind="_form.IsGlobalAdmin" />
+                            <label class="form-check-label" for="globalAdmin">Administrador global (todos los tenants)</label>
+                        </div>
+                    }
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label form-label-sm mb-1">Legajo vinculado</label>
+                    <select class="form-select form-select-sm @ErrClass("EmployeeId")" @bind="_form.EmployeeId" disabled="@(formTenant is null)">
+                        <option value="">-- Sin legajo --</option>
+                        @foreach (var e in LinkableEmployees(formTenant))
+                        {
+                            <option value="@e.Id">@e.FullName (@e.EmployeeNumber)</option>
+                        }
+                    </select>
+                    @if (HasError("EmployeeId")) { <div class="invalid-feedback d-block">@_errors["EmployeeId"]</div> }
+                </div>
+
+                @if (_form.UserId is null || _form.ResetPassword)
+                {
+                    <div class="col-sm-4">
+                        <label class="form-label form-label-sm mb-1">@(_form.UserId is null ? "Contraseña inicial *" : "Nueva contraseña *")</label>
+                        <input type="password" autocomplete="new-password" class="form-control form-control-sm @ErrClass("Password")" @bind="_form.Password" @bind:event="oninput" />
+                        @if (HasError("Password")) { <div class="invalid-feedback d-block">@_errors["Password"]</div> }
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label form-label-sm mb-1">Confirmar contraseña *</label>
+                        <input type="password" autocomplete="new-password" class="form-control form-control-sm @ErrClass("ConfirmPassword")" @bind="_form.ConfirmPassword" @bind:event="oninput" />
+                        @if (HasError("ConfirmPassword")) { <div class="invalid-feedback d-block">@_errors["ConfirmPassword"]</div> }
+                    </div>
+                }
+                else
+                {
+                    <div class="col-sm-8 d-flex align-items-end">
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => _form.ResetPassword = true">Restablecer contraseña</button>
+                    </div>
+                }
+
+                <div class="col-12 d-flex gap-2 mt-2">
+                    <button class="btn btn-sm btn-success" disabled="@_saving" @onclick="Save">Guardar</button>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="CancelForm">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <table class="table table-sm table-hover align-middle">
+        <thead class="table-light">
             <tr>
-                <th>Email</th>
                 <th>Nombre</th>
-                <th>Email confirmado</th>
-                <th>Rol plataforma</th>
+                <th>Email</th>
+                @if (_actor!.IsGlobalAdmin) { <th>Tenant</th> }
+                <th>Roles</th>
+                <th>Legajo</th>
+                <th>Estado</th>
+                <th style="width:170px"></th>
             </tr>
         </thead>
         <tbody>
-            @foreach (var user in _users)
+            @foreach (var u in _users)
             {
-                <tr>
-                    <td>@user.Email</td>
-                    <td>@user.DisplayName</td>
-                    <td>@(user.EmailConfirmed ? "Si" : "No")</td>
-                    <td>@user.PlatformRole</td>
+                <tr class="@(u.IsArchived ? "text-muted" : "")">
+                    <td>@u.DisplayName</td>
+                    <td>@u.Email</td>
+                    @if (_actor.IsGlobalAdmin) { <td>@TenantName(u.TenantId)</td> }
+                    <td>
+                        @if (u.IsGlobalAdmin) { <span class="badge bg-dark me-1">Admin global</span> }
+                        @string.Join(", ", u.RoleNames)
+                    </td>
+                    <td>@u.EmployeeName</td>
+                    <td>
+                        <span class="badge @(u.IsArchived ? "bg-secondary" : "bg-success")">
+                            @(u.IsArchived ? "Archivado" : "Activo")
+                        </span>
+                    </td>
+                    <td>
+                        @if (u.IsArchived)
+                        {
+                            <button class="btn btn-xs btn-outline-primary" @onclick="() => Restore(u.Id)">Restaurar</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-xs btn-outline-primary me-1" @onclick="() => StartEdit(u.Id)">Editar</button>
+                            @if (u.Id != _actor.UserId)
+                            {
+                                <button class="btn btn-xs btn-outline-danger" @onclick="() => _archiveUserId = u.Id">Archivar</button>
+                            }
+                        }
+                    </td>
                 </tr>
             }
         </tbody>
     </table>
+
+    @if (_archiveUserId is not null)
+    {
+        var name = _users.FirstOrDefault(x => x.Id == _archiveUserId)?.DisplayName ?? "";
+        <div class="hf-delete-overlay">
+            <div class="hf-delete-box">
+                <p>¿Archivar al usuario <strong>@name</strong>? Perderá el acceso de inmediato. Puede restaurarse luego.</p>
+                <div class="d-flex gap-2 justify-content-end mt-3">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _archiveUserId = null">Cancelar</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => Archive(_archiveUserId!)">Archivar</button>
+                </div>
+            </div>
+        </div>
+    }
 }
 
 @code {
-    private List<ApplicationUser>? _users;
+    private static readonly Regex EmailPattern =
+        new(@"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+
+    // ── Estado ────────────────────────────────────────────────────────
+    private bool _loading = true;
+    private bool _saving;
+    private bool _showArchived;
+    private string _tenantFilter = "";
+    private string? _message;
+    private string? _archiveUserId;
+    private UserActor? _actor;
+    private UserForm? _form;
+    private Dictionary<string, string> _errors = [];
+
+    private List<Tenant> _tenants = [];
+    private List<Role> _roles = [];
+    private List<Employee> _employees = [];
+    private HashSet<Guid> _linkedEmployeeIds = [];
+    private List<UserRow> _users = [];
 
     protected override async Task OnInitializedAsync()
     {
-        _users = await DbContext.Users.OrderBy(x => x.Email).ToListAsync();
+        _actor = await CurrentUser.GetAsync();
+        if (_actor is null) return;
+        var actor = _actor;
+
+        _tenants = await DbContext.Tenants.AsNoTracking()
+            .Where(t => actor.IsGlobalAdmin || t.Id == actor.TenantId)
+            .OrderBy(t => t.Name).ToListAsync();
+        var tenantIds = _tenants.Select(t => t.Id).ToList();
+
+        _roles = await DbContext.HumanFlowRoles.AsNoTracking()
+            .Where(r => tenantIds.Contains(r.TenantId) && !r.IsDeleted)
+            .OrderBy(r => r.Name).ToListAsync();
+        _employees = await DbContext.Employees.AsNoTracking()
+            .Where(e => tenantIds.Contains(e.TenantId) && !e.IsDeleted)
+            .OrderBy(e => e.LastName).ThenBy(e => e.FirstName).ToListAsync();
+
+        await ReloadUsers();
+        _loading = false;
+    }
+
+    private async Task ReloadUsers()
+    {
+        var actor  = _actor!;
+        var filter = ParseGuid(_tenantFilter);
+
+        var users = await DbContext.Users.AsNoTracking()
+            .Where(u => actor.IsGlobalAdmin || u.TenantId == actor.TenantId)
+            .Where(u => filter == null || u.TenantId == filter)
+            .Where(u => _showArchived || !u.IsArchived)
+            .OrderBy(u => u.DisplayName ?? u.Email)
+            .ToListAsync();
+
+        var userIds   = users.Select(u => u.Id).ToList();
+        var roleLinks = await DbContext.UserTenantRoles.AsNoTracking()
+            .Where(ur => userIds.Contains(ur.UserId)).ToListAsync();
+        var adminIds  = (await UserAccess.TenantAdminUserIds(DbContext).ToListAsync()).ToHashSet();
+
+        // Legajos ya vinculados (incluye usuarios archivados: para reutilizarlo, restaurar o desvincular)
+        _linkedEmployeeIds = (await DbContext.Users.AsNoTracking()
+            .Where(u => u.EmployeeId != null).Select(u => u.EmployeeId!.Value).ToListAsync()).ToHashSet();
+
+        _users = users
+            .Select(u => new UserRow(
+                u.Id, u.DisplayName ?? u.Email ?? "", u.Email ?? "", u.TenantId,
+                u.IsGlobalAdmin, adminIds.Contains(u.Id), u.IsArchived,
+                roleLinks.Where(l => l.UserId == u.Id)
+                         .Select(l => _roles.FirstOrDefault(r => r.Id == l.RoleId)?.Name)
+                         .OfType<string>().ToList(),
+                _employees.FirstOrDefault(e => e.Id == u.EmployeeId)?.FullName ?? ""))
+            .Where(r => UserManagementPolicy.CanManage(actor, ToManaged(r)))
+            .ToList();
+    }
+
+    // ── Formulario ────────────────────────────────────────────────────
+    private void StartCreate()
+    {
+        ClearFeedback();
+        _form = new UserForm { TenantId = _actor!.IsGlobalAdmin ? _tenantFilter : _actor.TenantId.ToString() };
+    }
+
+    private async Task StartEdit(string userId)
+    {
+        ClearFeedback();
+        var user = await DbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null) return;
+        var roleIds = await DbContext.UserTenantRoles.AsNoTracking()
+            .Where(ur => ur.UserId == userId).Select(ur => ur.RoleId).ToListAsync();
+        _form = new UserForm
+        {
+            UserId        = user.Id,
+            DisplayName   = user.DisplayName ?? "",
+            Email         = user.Email ?? "",
+            TenantId      = user.TenantId.ToString(),
+            EmployeeId    = user.EmployeeId?.ToString() ?? "",
+            IsGlobalAdmin = user.IsGlobalAdmin,
+            RoleIds       = roleIds.ToHashSet()
+        };
+    }
+
+    private void CancelForm() { _form = null; _errors.Clear(); }
+
+    private void OnFormTenantChanged()
+    {
+        // Roles y legajo pertenecen al tenant: al cambiarlo se descartan
+        _form!.RoleIds.Clear();
+        _form.EmployeeId = "";
+    }
+
+    private void ToggleRole(Guid roleId, bool selected)
+    {
+        if (selected) _form!.RoleIds.Add(roleId); else _form!.RoleIds.Remove(roleId);
+    }
+
+    private async Task Save()
+    {
+        if (_form is null || _saving) return;
+        _saving = true;
+        try
+        {
+            ClearFeedback();
+            // Releer permisos del usuario actual: pudieron cambiar desde que abrió la página
+            _actor = await CurrentUser.GetAsync();
+            if (_actor is null || !UserManagementPolicy.CanAccessUsersAdmin(_actor))
+            {
+                _errors["General"] = "Ya no tiene permisos para administrar usuarios.";
+                return;
+            }
+
+            if (_form.UserId is null) await CreateUser(); else await UpdateUser();
+        }
+        finally { _saving = false; }
+    }
+
+    private bool ValidateCommon(Guid? tenantId, out Guid? employeeId)
+    {
+        employeeId = ParseGuid(_form!.EmployeeId);
+        if (string.IsNullOrWhiteSpace(_form.DisplayName))
+            _errors["DisplayName"] = "El nombre es requerido.";
+        if (string.IsNullOrWhiteSpace(_form.Email) || !EmailPattern.IsMatch(_form.Email.Trim()))
+            _errors["Email"] = "Ingrese un email válido.";
+        if (tenantId is null)
+            _errors["TenantId"] = "Seleccione un tenant.";
+        else if (_form.RoleIds.Any(id => !_roles.Any(r => r.Id == id && r.TenantId == tenantId)))
+            _errors["General"] = "Hay roles seleccionados que no pertenecen al tenant.";
+        var empId = employeeId;
+        if (empId is not null && !_employees.Any(e => e.Id == empId && e.TenantId == tenantId))
+            _errors["EmployeeId"] = "El legajo no pertenece al tenant.";
+        if (_form.UserId is null || _form.ResetPassword)
+        {
+            if (string.IsNullOrEmpty(_form.Password))
+                _errors["Password"] = "La contraseña es requerida.";
+            else if (_form.Password != _form.ConfirmPassword)
+                _errors["ConfirmPassword"] = "Las contraseñas no coinciden.";
+        }
+        return _errors.Count == 0;
+    }
+
+    private async Task<bool> ValidateUniqueness(string email, Guid? employeeId, string? exceptUserId)
+    {
+        var normalized = UserManager.NormalizeEmail(email);
+        if (await DbContext.Users.AnyAsync(u => u.NormalizedEmail == normalized && u.Id != exceptUserId))
+            _errors["Email"] = "Ya existe un usuario con ese email.";
+        if (employeeId is not null && await DbContext.Users.AnyAsync(u => u.EmployeeId == employeeId && u.Id != exceptUserId))
+            _errors["EmployeeId"] = "El legajo ya está vinculado a otro usuario.";
+        return _errors.Count == 0;
+    }
+
+    private async Task CreateUser()
+    {
+        var tenantId = ParseGuid(_form!.TenantId);
+        if (!ValidateCommon(tenantId, out var employeeId)) return;
+        if (!UserManagementPolicy.CanCreateIn(_actor!, tenantId!.Value))
+        {
+            _errors["General"] = "No tiene permisos para crear usuarios en ese tenant.";
+            return;
+        }
+        if (_form.IsGlobalAdmin && !UserManagementPolicy.CanGrantGlobalAdmin(_actor!))
+        {
+            _errors["General"] = "Solo un administrador global puede otorgar ese rol.";
+            return;
+        }
+        var email = _form.Email.Trim();
+        if (!await ValidateUniqueness(email, employeeId, exceptUserId: null)) return;
+
+        var user = new ApplicationUser
+        {
+            UserName       = email,
+            Email          = email,
+            EmailConfirmed = true, // la contraseña la fija el admin; invitaciones por mail en una etapa futura
+            DisplayName    = _form.DisplayName.Trim(),
+            TenantId       = tenantId.Value,
+            EmployeeId     = employeeId,
+            PlatformRole   = _form.IsGlobalAdmin ? PlatformRole.PlatformAdministrator : PlatformRole.None,
+            LockoutEnabled = true
+        };
+        var result = await UserManager.CreateAsync(user, _form.Password);
+        if (!result.Succeeded)
+        {
+            _errors["Password"] = string.Join(" ", result.Errors.Select(e => e.Description));
+            return;
+        }
+
+        DbContext.UserTenantRoles.AddRange(_form.RoleIds.Select(id => new UserTenantRole { UserId = user.Id, RoleId = id }));
+        await DbContext.SaveChangesAsync();
+
+        _form    = null;
+        _message = $"Usuario {email} creado.";
+        await ReloadUsers();
+    }
+
+    private async Task UpdateUser()
+    {
+        var user = await UserManager.FindByIdAsync(_form!.UserId!);
+        if (user is null) { _errors["General"] = "El usuario ya no existe."; return; }
+        if (!ValidateCommon(user.TenantId, out var employeeId)) return;
+
+        var target = await LoadManaged(user);
+        var tenantAdminRoleId = _roles.FirstOrDefault(r => r.TenantId == user.TenantId && r.SystemKey == SystemRoleKeys.TenantAdmin)?.Id;
+        var change = new UserChange(
+            WillBeTenantAdmin: tenantAdminRoleId is not null && _form.RoleIds.Contains(tenantAdminRoleId.Value),
+            WillBeGlobalAdmin: _actor!.IsGlobalAdmin ? _form.IsGlobalAdmin : user.IsGlobalAdmin,
+            WillBeArchived:    false);
+        var error = UserManagementPolicy.ValidateChange(_actor, target, change, await OtherActiveTenantAdmins(user));
+        if (error is not null) { _errors["General"] = error; return; }
+
+        var email = _form.Email.Trim();
+        if (!await ValidateUniqueness(email, employeeId, user.Id)) return;
+
+        if (_form.ResetPassword)
+        {
+            var token = await UserManager.GeneratePasswordResetTokenAsync(user);
+            var reset = await UserManager.ResetPasswordAsync(user, token, _form.Password);
+            if (!reset.Succeeded)
+            {
+                _errors["Password"] = string.Join(" ", reset.Errors.Select(e => e.Description));
+                return;
+            }
+        }
+
+        if (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+        {
+            await UserManager.SetEmailAsync(user, email);
+            await UserManager.SetUserNameAsync(user, email);
+            user.EmailConfirmed = true;
+        }
+        user.DisplayName  = _form.DisplayName.Trim();
+        user.EmployeeId   = employeeId;
+        user.PlatformRole = change.WillBeGlobalAdmin ? PlatformRole.PlatformAdministrator : PlatformRole.None;
+        var update = await UserManager.UpdateAsync(user);
+        if (!update.Succeeded)
+        {
+            _errors["General"] = string.Join(" ", update.Errors.Select(e => e.Description));
+            return;
+        }
+
+        var current = await DbContext.UserTenantRoles.Where(ur => ur.UserId == user.Id).ToListAsync();
+        DbContext.UserTenantRoles.RemoveRange(current.Where(c => !_form.RoleIds.Contains(c.RoleId)));
+        DbContext.UserTenantRoles.AddRange(_form.RoleIds
+            .Where(id => current.All(c => c.RoleId != id))
+            .Select(id => new UserTenantRole { UserId = user.Id, RoleId = id }));
+        await DbContext.SaveChangesAsync();
+
+        _form    = null;
+        _message = $"Usuario {email} actualizado.";
+        await ReloadUsers();
+    }
+
+    // ── Archivar / restaurar ──────────────────────────────────────────
+    private async Task Archive(string userId)
+    {
+        _archiveUserId = null;
+        ClearFeedback();
+        _actor = await CurrentUser.GetAsync();
+        var user = await UserManager.FindByIdAsync(userId);
+        if (_actor is null || user is null) return;
+
+        var target = await LoadManaged(user);
+        var error = UserManagementPolicy.ValidateChange(_actor, target,
+            new UserChange(target.IsTenantAdmin, target.IsGlobalAdmin, WillBeArchived: true),
+            await OtherActiveTenantAdmins(user));
+        if (error is not null) { _errors["General"] = error; return; }
+
+        user.IsArchived     = true;
+        user.ArchivedAt     = DateTimeOffset.UtcNow;
+        user.LockoutEnabled = true;
+        user.LockoutEnd     = DateTimeOffset.MaxValue;
+        await UserManager.UpdateAsync(user);
+        // Invalida cookies y circuitos abiertos: la próxima validación lo desconecta
+        await UserManager.UpdateSecurityStampAsync(user);
+
+        _message = $"Usuario {user.Email} archivado.";
+        await ReloadUsers();
+    }
+
+    private async Task Restore(string userId)
+    {
+        ClearFeedback();
+        _actor = await CurrentUser.GetAsync();
+        var user = await UserManager.FindByIdAsync(userId);
+        if (_actor is null || user is null) return;
+        if (!UserManagementPolicy.CanManage(_actor, await LoadManaged(user)))
+        {
+            _errors["General"] = "No tiene permisos para administrar este usuario.";
+            return;
+        }
+
+        user.IsArchived = false;
+        user.ArchivedAt = null;
+        user.LockoutEnd = null;
+        await UserManager.UpdateAsync(user);
+
+        _message = $"Usuario {user.Email} restaurado.";
+        await ReloadUsers();
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────
+    private async Task<ManagedUser> LoadManaged(ApplicationUser user)
+        => new(user.Id, user.TenantId, user.IsGlobalAdmin,
+               await UserAccess.TenantAdminUserIds(DbContext).AnyAsync(id => id == user.Id),
+               user.IsArchived);
+
+    private Task<int> OtherActiveTenantAdmins(ApplicationUser user)
+        => UserAccess.TenantAdminUserIds(DbContext)
+            .Where(id => id != user.Id)
+            .Join(DbContext.Users.Where(u => u.TenantId == user.TenantId), id => id, u => u.Id, (id, _) => id)
+            .CountAsync();
+
+    private static ManagedUser ToManaged(UserRow r) => new(r.Id, r.TenantId, r.IsGlobalAdmin, r.IsTenantAdmin, r.IsArchived);
+
+    private List<Role> RolesOf(Guid? tenantId) => _roles.Where(r => r.TenantId == tenantId).ToList();
+
+    private IEnumerable<Employee> LinkableEmployees(Guid? tenantId)
+    {
+        var ownEmployeeId = ParseGuid(_form?.EmployeeId);
+        return _employees.Where(e => e.TenantId == tenantId
+                                  && (!_linkedEmployeeIds.Contains(e.Id) || e.Id == ownEmployeeId));
+    }
+
+    private string TenantName(Guid? id) => _tenants.FirstOrDefault(t => t.Id == id)?.Name ?? "";
+    private static Guid? ParseGuid(string? s) => Guid.TryParse(s, out var g) ? g : null;
+    private bool HasError(string f) => _errors.ContainsKey(f);
+    private string ErrClass(string f) => HasError(f) ? "is-invalid" : "";
+    private void ClearFeedback() { _errors.Clear(); _message = null; }
+
+    private sealed record UserRow(string Id, string DisplayName, string Email, Guid TenantId,
+        bool IsGlobalAdmin, bool IsTenantAdmin, bool IsArchived, List<string> RoleNames, string EmployeeName);
+
+    private sealed class UserForm
+    {
+        public string? UserId { get; set; }
+        public string DisplayName { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string TenantId { get; set; } = "";
+        public string EmployeeId { get; set; } = "";
+        public bool IsGlobalAdmin { get; set; }
+        public HashSet<Guid> RoleIds { get; set; } = [];
+        public bool ResetPassword { get; set; }
+        public string Password { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
     }
 }

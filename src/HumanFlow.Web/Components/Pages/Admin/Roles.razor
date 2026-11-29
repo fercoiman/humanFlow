@@ -1,4 +1,6 @@
-@page "/admin/roles"
+﻿@page "/admin/roles"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = HumanFlow.Web.Security.Policies.UsersAdmin)]
+@inject HumanFlow.Web.Security.CurrentUserService CurrentUser
 @using HumanFlow.Domain.Security
 @using HumanFlow.Web.Data
 @using Microsoft.EntityFrameworkCore
@@ -16,7 +18,7 @@
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
     <div class="hf-section">
         <div class="hf-section-header">
-            <h2 class="hf-section-title">Roles del tenant demo</h2>
+            <h2 class="hf-section-title">Roles del tenant</h2>
             @if (_roles is not null)
             {
                 <span class="hf-badge hf-badge-primary">@_roles.Count roles</span>
@@ -78,7 +80,10 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _roles = await DbContext.HumanFlowRoles.OrderBy(x => x.Name).ToListAsync();
+        var tenantId = await CurrentUser.GetTenantIdAsync();
+        _roles = await DbContext.HumanFlowRoles
+            .Where(x => x.TenantId == tenantId && !x.IsDeleted)
+            .OrderBy(x => x.Name).ToListAsync();
         _permissions = await DbContext.PermissionDefinitions.OrderBy(x => x.Module).ThenBy(x => x.Key).ToListAsync();
     }
 }

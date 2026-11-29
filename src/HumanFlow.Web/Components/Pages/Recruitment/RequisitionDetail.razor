@@ -1,4 +1,7 @@
-@page "/recruitment/{Id:guid}"
+﻿@page "/recruitment/{Id:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using HumanFlow.Web.Security
+@inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
 @using HumanFlow.Domain.Employees
 @using HumanFlow.Domain.Organization
@@ -570,8 +573,9 @@ else
     private async Task LoadAll()
     {
         _loading = true;
+        var tenantId = await CurrentUser.GetTenantIdAsync();
         _requisition = await DbContext.JobRequisitions
-            .FirstOrDefaultAsync(r => r.Id == Id && !r.IsDeleted);
+            .FirstOrDefaultAsync(r => r.Id == Id && r.TenantId == tenantId && !r.IsDeleted);
 
         if (_requisition is not null)
         {

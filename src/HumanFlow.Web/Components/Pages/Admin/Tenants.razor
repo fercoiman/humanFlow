@@ -1,4 +1,5 @@
-@page "/admin/tenants"
+﻿@page "/admin/tenants"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = HumanFlow.Web.Security.Policies.GlobalAdmin)]
 @using HumanFlow.Domain.Tenancy
 @using HumanFlow.Web.Data
 @using Microsoft.EntityFrameworkCore

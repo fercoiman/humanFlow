@@ -15,6 +15,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<PermissionDefinition> PermissionDefinitions => Set<PermissionDefinition>();
     public DbSet<Role> HumanFlowRoles => Set<Role>();
+    public DbSet<UserTenantRole> UserTenantRoles => Set<UserTenantRole>();
     public DbSet<OrganizationUnit> OrganizationUnits => Set<OrganizationUnit>();
     public DbSet<JobPosition> JobPositions => Set<JobPosition>();
     public DbSet<Employee> Employees => Set<Employee>();
@@ -57,8 +58,37 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         builder.Entity<Role>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SystemKey }).IsUnique().HasFilter("[SystemKey] IS NOT NULL");
             entity.Property(x => x.Name).HasMaxLength(150);
             entity.Property(x => x.Description).HasMaxLength(500);
+            entity.Property(x => x.SystemKey).HasMaxLength(50);
+        });
+
+        builder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Ignore(x => x.IsGlobalAdmin);
+            entity.HasIndex(x => x.TenantId);
+            entity.HasIndex(x => new { x.TenantId, x.EmployeeId }).IsUnique().HasFilter("[EmployeeId] IS NOT NULL");
+            entity.Property(x => x.DisplayName).HasMaxLength(200);
+            entity.HasOne<Tenant>().WithMany()
+                  .HasForeignKey(x => x.TenantId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Employee>().WithMany()
+                  .HasForeignKey(x => x.EmployeeId).IsRequired(false)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<UserTenantRole>(entity =>
+        {
+            entity.ToTable("UserTenantRoles");
+            entity.HasKey(x => new { x.UserId, x.RoleId });
+            entity.HasIndex(x => x.RoleId);
+            entity.HasOne<ApplicationUser>().WithMany()
+                  .HasForeignKey(x => x.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Role>().WithMany()
+                  .HasForeignKey(x => x.RoleId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Country>(entity =>

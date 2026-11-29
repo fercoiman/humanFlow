@@ -68,6 +68,7 @@ public static class StartupInitializer
                 logger.LogInformation("HumanFlow: datos geográficos sembrados correctamente.");
             }
 
+            await EnsureTenantAdminRolesAsync(db, logger);
             return;
         }
 
@@ -245,7 +246,7 @@ public static class StartupInitializer
 
         // ── Roles ─────────────────────────────────────────────────────
         db.HumanFlowRoles.AddRange(
-            new Role { TenantId = tenant.Id, Name = "Administrador RRHH", Description = "Acceso total al módulo de RRHH.", IsSystemRole = true },
+            new Role { TenantId = tenant.Id, Name = "Administrador RRHH", Description = "Acceso total al módulo de RRHH.", IsSystemRole = true, SystemKey = SystemRoleKeys.TenantAdmin },
             new Role { TenantId = tenant.Id, Name = "Analista RRHH",      Description = "Gestión de legajos y contactos.",  IsSystemRole = true },
             new Role { TenantId = tenant.Id, Name = "Auditor",             Description = "Solo lectura.",                    IsSystemRole = true }
         );
@@ -431,7 +432,8 @@ public static class StartupInitializer
             Email           = "admin@humanflow.local",
             EmailConfirmed  = true,
             DisplayName     = "Administrador Plataforma",
-            PlatformRole    = PlatformRole.PlatformAdministrator
+            PlatformRole    = PlatformRole.PlatformAdministrator,
+            TenantId        = tenant.Id
         };
 
         var result = await userManager.CreateAsync(admin, "HumanFlow123!");
@@ -444,6 +446,38 @@ public static class StartupInitializer
 
         logger.LogInformation(
             "HumanFlow: datos demo creados — 1 tenant, 3 empleados, 3 contactos, 1 requisición, 1 usuario admin.");
+    }
+
+    // ─── Backfill: cada tenant necesita un rol de administrador del tenant ─
+    private static async Task EnsureTenantAdminRolesAsync(ApplicationDbContext db, ILogger logger)
+    {
+        var tenantIds = await db.Tenants.Select(t => t.Id).ToListAsync();
+        foreach (var tenantId in tenantIds)
+        {
+            if (await db.HumanFlowRoles.AnyAsync(r => r.TenantId == tenantId && r.SystemKey == SystemRoleKeys.TenantAdmin))
+                continue;
+
+            var existing = await db.HumanFlowRoles
+                .FirstOrDefaultAsync(r => r.TenantId == tenantId && r.Name == "Administrador RRHH" && !r.IsDeleted);
+            if (existing is not null)
+            {
+                existing.SystemKey    = SystemRoleKeys.TenantAdmin;
+                existing.IsSystemRole = true;
+            }
+            else
+            {
+                db.HumanFlowRoles.Add(new Role
+                {
+                    TenantId     = tenantId,
+                    Name         = "Administrador",
+                    Description  = "Administra usuarios y roles del tenant.",
+                    IsSystemRole = true,
+                    SystemKey    = SystemRoleKeys.TenantAdmin
+                });
+            }
+            logger.LogInformation("HumanFlow: rol de administrador de tenant asegurado para {TenantId}.", tenantId);
+        }
+        await db.SaveChangesAsync();
     }
 
     private static async Task SeedGeographyAsync(ApplicationDbContext db, Guid tenantId, ILogger logger)

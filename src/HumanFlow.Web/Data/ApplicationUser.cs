@@ -8,5 +8,16 @@ public class ApplicationUser : IdentityUser
 {
     public string? DisplayName { get; set; }
     public PlatformRole PlatformRole { get; set; } = PlatformRole.None;
-}
 
+    /// <summary>Tenant al que pertenece el usuario (también los administradores globales).</summary>
+    public Guid TenantId { get; set; }
+
+    /// <summary>Legajo vinculado (opcional, único por tenant).</summary>
+    public Guid? EmployeeId { get; set; }
+
+    /// <summary>Usuario archivado: no puede iniciar sesión y pierde las sesiones abiertas.</summary>
+    public bool IsArchived { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+
+    public bool IsGlobalAdmin => PlatformRole == PlatformRole.PlatformAdministrator;
+}

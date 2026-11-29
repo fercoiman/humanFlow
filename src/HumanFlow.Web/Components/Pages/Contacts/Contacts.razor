@@ -1,4 +1,7 @@
-@page "/contacts"
+﻿@page "/contacts"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using HumanFlow.Web.Security
+@inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
 @using HumanFlow.Domain.Contacts
 @using HumanFlow.Web.Data
@@ -235,7 +238,7 @@ else
     private async Task LoadAll()
     {
         _loading = true;
-        _tenantId = await DbContext.Tenants.OrderBy(t => t.CreatedAt).Select(t => t.Id).FirstOrDefaultAsync();
+        _tenantId = await CurrentUser.GetTenantIdAsync();
 
         _contacts = await DbContext.Contacts
             .Where(c => c.TenantId == _tenantId && !c.IsDeleted)

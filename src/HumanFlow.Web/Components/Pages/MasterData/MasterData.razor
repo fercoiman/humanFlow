@@ -1,4 +1,7 @@
-@page "/master-data"
+﻿@page "/master-data"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using HumanFlow.Web.Security
+@inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
 @using HumanFlow.Domain.Geography
 @using HumanFlow.Domain.Organization
@@ -670,8 +673,7 @@ else
     // ── Inicialización ────────────────────────────────────────────────
     protected override async Task OnInitializedAsync()
     {
-        var tenant = await DbContext.Tenants.OrderBy(t => t.CreatedAt).FirstOrDefaultAsync();
-        _tenantId = tenant?.Id ?? Guid.Empty;
+        _tenantId = await CurrentUser.GetTenantIdAsync();
         await LoadAll();
         _loading = false;
     }
