@@ -190,6 +190,28 @@ else
             @if (Can(Permissions.EmployeesManage))
             {
             <div style="margin-top:1.25rem">
+                @if (_linkedApplications.Count > 0)
+                {
+                    <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Postulaciones vinculadas</span>
+                    <div style="margin:.25rem 0 1rem">
+                        @foreach (var la in _linkedApplications)
+                        {
+                            <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.875rem;margin-bottom:.25rem">
+                                <span>@la.Label</span>
+                                @if (_unlinkAppId == la.Id)
+                                {
+                                    <span style="color:var(--color-foreground-muted)">¿Desvincular esta postulación del legajo?</span>
+                                    <button class="btn btn-xs btn-danger" @onclick="() => UnlinkApplication(la.Id)">Sí, desvincular</button>
+                                    <button class="btn btn-xs btn-outline-secondary" @onclick="() => _unlinkAppId = null">Cancelar</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-xs btn-outline-danger" @onclick="() => _unlinkAppId = la.Id">Desvincular</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
                 <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Vincular postulación</span>
                 @if (_linkableApplications.Count == 0)
                 {
@@ -1493,6 +1515,8 @@ else
     private List<TimelineEntry> _timeline = [];
     private string _timelineFilter = "";
     private List<LinkableApplication> _linkableApplications = [];
+    private List<LinkableApplication> _linkedApplications = [];
+    private Guid? _unlinkAppId;
     private string _linkAppId = "";
     private string? _linkError;
     private RehireForm _rh = new();
@@ -2027,14 +2051,27 @@ else
         var candidates = await (from a in DbContext.JobApplications
                                 join c in DbContext.Candidates on a.CandidateId equals c.Id
                                 join r in DbContext.JobRequisitions on a.JobRequisitionId equals r.Id
-                                where a.TenantId == tid && a.HiredEmployeeId == null && !a.IsDeleted
-                                select new { a.Id, c.FirstName, c.LastName, c.Email, a.ApplicationDate, r.RequisitionNumber, r.Title })
+                                where a.TenantId == tid && (a.HiredEmployeeId == null || a.HiredEmployeeId == Id) && !a.IsDeleted
+                                select new { a.Id, a.HiredEmployeeId, c.FirstName, c.LastName, c.Email, a.ApplicationDate, r.RequisitionNumber, r.Title })
                                .ToListAsync();
+        _linkedApplications = candidates
+            .Where(c => c.HiredEmployeeId == Id)
+            .OrderByDescending(c => c.ApplicationDate)
+            .Select(c =>
+            {
+                var text = ApplicationLinkText.Describe($"{c.FirstName} {c.LastName}", c.RequisitionNumber, c.Title);
+                return new LinkableApplication(c.Id, $"{text} ({c.ApplicationDate:dd/MM/yyyy})", text);
+            })
+            .ToList();
         _linkableApplications = candidates
+            .Where(c => c.HiredEmployeeId == null)
             .Select(c => new { c, Match = !string.IsNullOrEmpty(email) && string.Equals(c.Email?.Trim(), email, StringComparison.OrdinalIgnoreCase) })
             .OrderByDescending(x => x.Match).ThenByDescending(x => x.c.ApplicationDate)
-            .Select(x => new LinkableApplication(x.c.Id,
-                $"{(x.Match ? "★ " : "")}{x.c.FirstName} {x.c.LastName} — {x.c.RequisitionNumber} {x.c.Title} ({x.c.ApplicationDate:dd/MM/yyyy})"))
+            .Select(x =>
+            {
+                var text = ApplicationLinkText.Describe($"{x.c.FirstName} {x.c.LastName}", x.c.RequisitionNumber, x.c.Title);
+                return new LinkableApplication(x.c.Id, $"{(x.Match ? "★ " : "")}{text} ({x.c.ApplicationDate:dd/MM/yyyy})", text);
+            })
             .ToList();
     }
 
@@ -2062,10 +2099,30 @@ else
         }
         app.HiredEmployeeId = Id;
         app.UpdatedAt = DateTimeOffset.UtcNow;
-        var label = _linkableApplications.FirstOrDefault(a => a.Id == appId)?.Label.TrimStart('★', ' ');
-        AddEvent(EmployeeEventTypes.ApplicationLinked, "Postulación vinculada al legajo", label, DateTimeOffset.UtcNow);
+        var text = _linkableApplications.FirstOrDefault(a => a.Id == appId)?.EventText;
+        AddEvent(EmployeeEventTypes.ApplicationLinked, ApplicationLinkText.LinkedTitle, text, DateTimeOffset.UtcNow);
         await DbContext.SaveChangesAsync();
         _linkAppId = "";
+        await LoadAll();
+    }
+
+    private async Task UnlinkApplication(Guid appId)
+    {
+        _unlinkAppId = null;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
+        _linkError = null;
+        var app = await DbContext.JobApplications
+            .FirstOrDefaultAsync(a => a.Id == appId && a.TenantId == _employee!.TenantId && a.HiredEmployeeId == Id && !a.IsDeleted);
+        if (app is null)
+        {
+            _linkError = "La postulación ya no está vinculada a este legajo.";
+            return;
+        }
+        app.HiredEmployeeId = null;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        var text = _linkedApplications.FirstOrDefault(a => a.Id == appId)?.EventText;
+        AddEvent(EmployeeEventTypes.ApplicationUnlinked, ApplicationLinkText.UnlinkedTitle, text, DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
         await LoadAll();
     }
 
@@ -2719,7 +2776,7 @@ else
         public string?           Notes            { get; set; }
     }
 
-    private sealed record LinkableApplication(Guid Id, string Label);
+    private sealed record LinkableApplication(Guid Id, string Label, string EventText);
 
     private sealed class ActivationForm
     {

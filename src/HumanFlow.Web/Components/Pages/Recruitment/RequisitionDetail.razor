@@ -413,6 +413,16 @@ else
                                                                 var hiredEmp = _allEmployees.FirstOrDefault(e => e.Id == hiredId);
                                                                 <span class="hf-field-label" style="margin:0">Legajo:</span>
                                                                 <a href="employees/@hiredId">@(hiredEmp?.FullName ?? "ver legajo") @(hiredEmp is null ? "" : $"({hiredEmp.EmployeeNumber})")</a>
+                                                                @if (_unlinkConfirmAppId == app.Id)
+                                                                {
+                                                                    <span style="font-size:.8125rem;color:var(--color-foreground-muted);margin-left:.75rem">¿Desvincular el legajo de esta postulación?</span>
+                                                                    <button class="btn btn-xs btn-danger ms-1" @onclick="() => UnlinkHiredEmployee(app.Id)">Sí, desvincular</button>
+                                                                    <button class="btn btn-xs btn-outline-secondary ms-1" @onclick="() => _unlinkConfirmAppId = null">Cancelar</button>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <button class="btn btn-xs btn-outline-danger ms-2" @onclick="() => _unlinkConfirmAppId = app.Id">Desvincular</button>
+                                                                }
                                                             }
                                                             else
                                                             {
@@ -781,6 +791,7 @@ else
 
     // ── Contratación → legajo ─────────────────────────────
     private readonly Dictionary<Guid, string> _hireLinkSelection = [];
+    private Guid? _unlinkConfirmAppId;
     private string? _hireError;
     private Guid? _hireErrorAppId;
 
@@ -822,7 +833,7 @@ else
             EmployeeId  = employee.Id,
             EventType   = EmployeeEventTypes.Created,
             Title       = "Alta del legajo desde reclutamiento",
-            Description = $"Contratado en la requisición {_requisition.RequisitionNumber} — {_requisition.Title}"
+            Description = ApplicationLinkText.Describe($"{cand.FirstName} {cand.LastName}", _requisition.RequisitionNumber, _requisition.Title)
         });
         app.HiredEmployeeId = employee.Id;
         app.UpdatedAt = DateTimeOffset.UtcNow;
@@ -855,12 +866,41 @@ else
             TenantId    = app.TenantId,
             EmployeeId  = employee.Id,
             EventType   = EmployeeEventTypes.ApplicationLinked,
-            Title       = "Postulación vinculada al legajo",
-            Description = $"Contratado en la requisición {_requisition!.RequisitionNumber} — {_requisition.Title}"
+            Title       = ApplicationLinkText.LinkedTitle,
+            Description = DescribeApplication(app)
         });
         await DbContext.SaveChangesAsync();
         _hireLinkSelection.Remove(appId);
         await LoadAll();
+    }
+
+    private async Task UnlinkHiredEmployee(Guid appId)
+    {
+        _unlinkConfirmAppId = null;
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
+        var app = await DbContext.JobApplications.FindAsync(appId);
+        if (app is null || app.HiredEmployeeId is not Guid employeeId || app.TenantId != _requisition!.TenantId) return;
+
+        app.HiredEmployeeId = null;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = app.TenantId,
+            EmployeeId  = employeeId,
+            EventType   = EmployeeEventTypes.ApplicationUnlinked,
+            Title       = ApplicationLinkText.UnlinkedTitle,
+            Description = DescribeApplication(app)
+        });
+        await DbContext.SaveChangesAsync();
+        await LoadAll();
+    }
+
+    private string DescribeApplication(JobApplication app)
+    {
+        var cand = _candidateMap.GetValueOrDefault(app.CandidateId);
+        return ApplicationLinkText.Describe(cand is null ? "Candidato" : $"{cand.FirstName} {cand.LastName}",
+                                            _requisition!.RequisitionNumber, _requisition.Title);
     }
 
     private async Task UpdateAppStatus(Guid appId, JobApplicationStatus newStatus)

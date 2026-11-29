@@ -10,4 +10,5 @@ public static class EmployeeEventTypes
     public const string Rehired  = "rehired";
     public const string Archived = "archived";
     public const string ApplicationLinked = "application-linked";
+    public const string ApplicationUnlinked = "application-unlinked";
 }
