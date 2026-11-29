@@ -114,28 +114,31 @@ public static class ArgentinaLctTermination
 
     private static string MonthsText(int n) => n == 1 ? "1 mes" : $"{n} meses";
 
+    /// <summary>Período de protección por maternidad que contiene el egreso: 7 meses y medio antes y después del parto (art. 178).</summary>
+    public static (DateOnly From, DateOnly To)? MaternityProtection(TerminationContext c)
+        => c.Leaves.Where(l => l.Type == LeaveType.Maternity && l.ExpectedBirthDate is not null)
+                   .Select(l => (From: l.ExpectedBirthDate!.Value.AddMonths(-7).AddDays(-15), To: l.ExpectedBirthDate!.Value.AddMonths(7).AddDays(15)))
+                   .Where(p => c.ExitDate >= p.From && c.ExitDate <= p.To)
+                   .Select(p => ((DateOnly, DateOnly)?)p)
+                   .FirstOrDefault();
+
+    /// <summary>Período de protección por matrimonio que contiene el egreso: 3 meses antes y 6 después (art. 181).</summary>
+    public static (DateOnly From, DateOnly To)? MarriageProtection(TerminationContext c)
+        => c.Leaves.Where(l => l.Type == LeaveType.Marriage)
+                   .Select(l => (From: l.Start.AddMonths(-MarriageMonthsBefore), To: l.Start.AddMonths(MarriageMonthsAfter)))
+                   .Where(p => c.ExitDate >= p.From && c.ExitDate <= p.To)
+                   .Select(p => ((DateOnly, DateOnly)?)p)
+                   .FirstOrDefault();
+
     private static void CheckProtections(TerminationContext c, List<string> warnings)
     {
-        // Maternidad: presunción de despido por embarazo o maternidad (art. 178)
-        foreach (var birth in c.Leaves.Where(l => l.Type == LeaveType.Maternity && l.ExpectedBirthDate is not null)
-                                      .Select(l => l.ExpectedBirthDate!.Value).Distinct())
-        {
-            var from = birth.AddMonths(-7).AddDays(-15);
-            var to   = birth.AddMonths(7).AddDays(15);
-            if (c.ExitDate >= from && c.ExitDate <= to)
-                warnings.Add($"Despido dentro del período de protección por maternidad ({from:dd/MM/yyyy} al {to:dd/MM/yyyy}): se presume que es por embarazo o maternidad "
-                           + "y corresponde una indemnización agravada de un año de remuneraciones (arts. 178 y 182).");
-        }
+        if (MaternityProtection(c) is (DateOnly mFrom, DateOnly mTo))
+            warnings.Add($"Despido dentro del período de protección por maternidad ({mFrom:dd/MM/yyyy} al {mTo:dd/MM/yyyy}): se presume que es por embarazo o maternidad "
+                       + "y corresponde una indemnización agravada de un año de remuneraciones (arts. 178 y 182).");
 
-        // Matrimonio: 3 meses antes y 6 después (art. 181)
-        foreach (var marriage in c.Leaves.Where(l => l.Type == LeaveType.Marriage).Select(l => l.Start).Distinct())
-        {
-            var from = marriage.AddMonths(-MarriageMonthsBefore);
-            var to   = marriage.AddMonths(MarriageMonthsAfter);
-            if (c.ExitDate >= from && c.ExitDate <= to)
-                warnings.Add($"Despido dentro del período de protección por matrimonio ({from:dd/MM/yyyy} al {to:dd/MM/yyyy}): se presume que es por causa del matrimonio "
-                           + "y corresponde una indemnización agravada de un año de remuneraciones (arts. 181 y 182).");
-        }
+        if (MarriageProtection(c) is (DateOnly wFrom, DateOnly wTo))
+            warnings.Add($"Despido dentro del período de protección por matrimonio ({wFrom:dd/MM/yyyy} al {wTo:dd/MM/yyyy}): se presume que es por causa del matrimonio "
+                       + "y corresponde una indemnización agravada de un año de remuneraciones (arts. 181 y 182).");
 
         // Enfermedad inculpable: despido durante el período pago (art. 213)
         if (c.ExitType == ExitType.Involuntary)

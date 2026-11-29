@@ -259,6 +259,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.Reason).HasMaxLength(1000);
             entity.Property(x => x.ExitInterviewNotes).HasMaxLength(2000);
             entity.Property(x => x.ComplianceNote).HasMaxLength(2000);
+            entity.Property(x => x.SeveranceTotalArs).HasPrecision(18, 2);
+            entity.Property(x => x.SeveranceDetail).HasMaxLength(4000);
         });
 
         builder.Entity<Contact>(entity =>

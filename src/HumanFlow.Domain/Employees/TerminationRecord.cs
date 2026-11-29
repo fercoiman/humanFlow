@@ -15,4 +15,7 @@ public sealed class TerminationRecord : AuditableEntity, ITenantScoped
     public DateOnly? NoticeDate { get; set; }
     /// <summary>Motivo por el que se registró a pesar de las advertencias legales, y cuáles eran.</summary>
     public string? ComplianceNote { get; set; }
+    /// <summary>Liquidación final estimada al registrar la baja (ARS) y su detalle por concepto.</summary>
+    public decimal? SeveranceTotalArs { get; set; }
+    public string? SeveranceDetail { get; set; }
 }

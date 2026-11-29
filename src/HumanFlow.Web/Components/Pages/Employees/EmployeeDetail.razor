@@ -1112,6 +1112,17 @@ else
                                     <span class="hf-field-value" style="color:var(--color-warning)" title="@_termination.ComplianceNote">⚠ @ComplianceReason(_termination.ComplianceNote)</span>
                                 </div>
                             }
+                            @if (_termination.SeveranceTotalArs is decimal sev && Can(Permissions.CompensationRead))
+                            {
+                                <div class="hf-field hf-form-grid-full">
+                                    <span class="hf-field-label">Liquidación estimada al registrar la baja</span>
+                                    <span class="hf-field-value"><strong>@Money(sev)</strong></span>
+                                    @if (!string.IsNullOrEmpty(_termination.SeveranceDetail))
+                                    {
+                                        <span style="white-space:pre-line;font-size:.8125rem;color:var(--color-foreground-muted)">@_termination.SeveranceDetail</span>
+                                    }
+                                </div>
+                            }
                             @if (!string.IsNullOrEmpty(_termination.Reason))
                             {
                                 <div class="hf-field hf-form-grid-full">
@@ -1235,6 +1246,48 @@ else
                                 <ul style="margin:.25rem 0 0 1.1rem;padding:0">
                                     @foreach (var i in lctInfo) { <li>@i</li> }
                                 </ul>
+                            </div>
+                        }
+                        @if (_appliesLct && Can(Permissions.CompensationRead))
+                        {
+                            var estimate = EstimateSeverance();
+                            <div class="hf-form-grid-full" style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:.75rem 1rem;margin-top:.5rem">
+                                <strong style="font-size:.875rem">Liquidación final estimada</strong>
+                                <div class="hf-form-grid" style="margin-top:.5rem">
+                                    <div>
+                                        <label class="hf-field-label form-label">Mejor remuneración mensual (ARS)</label>
+                                        <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="_tf.BaseSalary" @bind:event="oninput"
+                                               placeholder="@DefaultBestSalary(_tf.ExitDate).ToString("0.##")" />
+                                        <div style="font-size:.75rem;color:var(--color-foreground-muted)">Normal y habitual del último año, sin SAC, vacaciones ni horas extra. Vacío = la mayor del historial salarial.</div>
+                                    </div>
+                                    <div>
+                                        <label class="hf-field-label form-label">Tope de convenio (opcional)</label>
+                                        <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="_tf.ConventionCap" @bind:event="oninput" />
+                                        <div style="font-size:.75rem;color:var(--color-foreground-muted)">3 veces el promedio del convenio; la base nunca baja del 67% del sueldo (art. 245).</div>
+                                    </div>
+                                </div>
+                                @if (estimate.Lines.Count > 0)
+                                {
+                                    <table class="table table-sm align-middle" style="margin:.75rem 0 .25rem;font-size:.875rem">
+                                        <thead class="table-light"><tr><th>Concepto</th><th>Artículo</th><th>Detalle</th><th style="text-align:right">Importe</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var line in estimate.Lines)
+                                            {
+                                                <tr>
+                                                    <td>@line.Concept</td>
+                                                    <td class="text-muted">@line.Article</td>
+                                                    <td class="text-muted">@line.Detail</td>
+                                                    <td style="text-align:right">@Money(line.Amount)</td>
+                                                </tr>
+                                            }
+                                            <tr><td colspan="3"><strong>Total estimado</strong></td><td style="text-align:right"><strong>@Money(estimate.Total)</strong></td></tr>
+                                        </tbody>
+                                    </table>
+                                }
+                                @foreach (var note in estimate.Notes)
+                                {
+                                    <div style="font-size:.75rem;color:var(--color-foreground-muted)">@note</div>
+                                }
                             </div>
                         }
                         @if (_terminationWarnings.Count > 0)
@@ -1924,6 +1977,10 @@ else
             return;
         }
 
+        // Liquidación estimada: se guarda con la baja (solo tenants de Argentina con sueldo registrado)
+        var severanceEstimate = _appliesLct ? EstimateSeverance() : null;
+        var severance = severanceEstimate is { Lines.Count: > 0 } ? severanceEstimate : null;
+
         DbContext.TerminationRecords.Add(new TerminationRecord
         {
             TenantId = _employee!.TenantId,
@@ -1934,7 +1991,9 @@ else
             ExitInterviewNotes = _tf.ExitInterviewNotes,
             IsEligibleForRehire = _tf.IsEligibleForRehire,
             NoticeDate = _tf.NoticeDate,
-            ComplianceNote = ComplianceText(_terminationOverrideReason, _terminationWarnings)
+            ComplianceNote = ComplianceText(_terminationOverrideReason, _terminationWarnings),
+            SeveranceTotalArs = severance?.Total,
+            SeveranceDetail = severance is null ? null : SeveranceText(severance)
         });
 
         var emp = await DbContext.Employees.FindAsync(_employee.Id);
@@ -2404,8 +2463,40 @@ else
                   .Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear))
                   .ToList();
 
-    private TerminationAssessment AssessTermination()
-        => TerminationCompliance.Assess(_tenantCountry, new TerminationContext
+    private TerminationAssessment AssessTermination() => TerminationCompliance.Assess(_tenantCountry, TerminationCtx());
+
+    private SeveranceEstimate EstimateSeverance() => ArgentinaSeverance.Calculate(new SeveranceInput
+    {
+        Termination       = TerminationCtx(),
+        BestMonthlySalary = _tf.BaseSalary ?? DefaultBestSalary(_tf.ExitDate),
+        ConventionCap     = _tf.ConventionCap,
+        Leaves            = OtherLeaveRecords(null),
+        NonWorkingDays    = _nonWorkingDays
+    });
+
+    /// <summary>Mayor sueldo vigente en los 12 meses previos al egreso, según el historial salarial (ARS).</summary>
+    private decimal DefaultBestSalary(DateOnly exit)
+    {
+        var from = exit.AddYears(-1);
+        var inForceAtStart = _salaries.Where(s => s.EffectiveDate <= from).OrderByDescending(s => s.EffectiveDate).FirstOrDefault();
+        return _salaries.Where(s => s.EffectiveDate > from && s.EffectiveDate <= exit)
+                        .Append(inForceAtStart)
+                        .Where(s => s is not null)
+                        .Select(s => s!.GrossAmountARS)
+                        .DefaultIfEmpty(0m)
+                        .Max();
+    }
+
+    private static string SeveranceText(SeveranceEstimate e)
+    {
+        var text = string.Join("\n", e.Lines.Select(l => $"{l.Concept} ({l.Article}): {Money(l.Amount)} — {l.Detail}"));
+        return text.Length <= 4000 ? text : text[..4000];
+    }
+
+    private static string Money(decimal v) => $"$ {v.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}";
+
+    private TerminationContext TerminationCtx()
+        => new()
         {
             ExitType            = _tf.ExitType,
             ExitDate            = _tf.ExitDate,
@@ -2415,7 +2506,7 @@ else
             IsRehire            = _timeline.Any(t => t.Kind == TimelineKind.Event && t.Title == "Reingreso"),
             HasFamilyDependents = _employee.HasFamilyDependents,
             Leaves              = _leaves.Select(l => new TerminationLeave(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.ExpectedBirthDate)).ToList()
-        });
+        };
 
     private string VacationBalanceText(int year, Guid? excludeId)
     {
@@ -2835,6 +2926,8 @@ else
         public string? ExitInterviewNotes { get; set; }
         public bool IsEligibleForRehire { get; set; } = true;
         public DateOnly? NoticeDate { get; set; }
+        public decimal? BaseSalary { get; set; }
+        public decimal? ConventionCap { get; set; }
     }
 
     private static string RatingClass(ReviewRating r) => r switch
