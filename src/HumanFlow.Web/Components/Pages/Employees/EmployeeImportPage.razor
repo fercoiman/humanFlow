@@ -1,0 +1,412 @@
+@page "/employees/import"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "perm:" + Permissions.EmployeesManage)]
+@rendermode InteractiveServer
+@using HumanFlow.Domain.Security
+@using HumanFlow.Domain.Employees
+@using HumanFlow.Domain.Employees.Import
+@using HumanFlow.Web.Security
+@using HumanFlow.Web.Data
+@using HumanFlow.Web.Data.Import
+@using Microsoft.EntityFrameworkCore
+@inject CurrentUserService CurrentUser
+@inject ApplicationDbContext DbContext
+@inject AuthenticationStateProvider AuthState
+
+<PageTitle>Importar legajos — HumanFlow</PageTitle>
+
+<div class="hf-page-header">
+    <div>
+        <p class="hf-page-subtitle"><a href="employees">← Legajos</a></p>
+        <h1 class="hf-page-title">Importar legajos</h1>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:center">
+        @foreach (var (step, label) in Steps)
+        {
+            <span class="hf-badge @(_step == step ? "hf-badge-primary" : _step > step ? "hf-badge-success" : "hf-badge-neutral")">@((int)step + 1). @label</span>
+        }
+    </div>
+</div>
+
+@if (_error is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_error</div>
+}
+
+@if (_step == ImportStep.Upload)
+{
+    <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-add-form">
+            <p class="hf-add-form-title">Subir la planilla</p>
+            <ol style="font-size:.875rem;margin:0 0 1rem 1.1rem;padding:0">
+                <li>Descargue la plantilla, complete una fila por empleado y borre la fila de ejemplo.</li>
+                <li>Suba el archivo en formato Excel (.xlsx) o CSV, de hasta @(SpreadsheetReader.MaxFileBytes / 1024 / 1024) MB y @EmployeeImport.MaxRows filas.</li>
+                <li>Revise las columnas y la vista previa: nada se guarda hasta confirmar, y se importa todo o nada.</li>
+            </ol>
+            <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+                <a class="btn-hf-secondary" href="@TemplateDataUri" download="plantilla-legajos.xlsx">Descargar plantilla (.xlsx)</a>
+                <InputFile OnChange="OnFileSelected" accept=".xlsx,.csv" class="form-control form-control-sm" style="max-width:360px" />
+            </div>
+            @if (_reading)
+            {
+                <div style="margin-top:.75rem;font-size:.875rem;color:var(--color-foreground-muted)">Leyendo el archivo…</div>
+            }
+        </div>
+    </div>
+}
+
+@if (_step == ImportStep.Map && _data is not null)
+{
+    <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-add-form">
+            <p class="hf-add-form-title">Columnas de «@_fileName»</p>
+            <p style="font-size:.875rem;color:var(--color-foreground-muted);margin-bottom:.75rem">
+                Se leyeron @_data.Rows.Count fila(s). Indique qué columna del archivo corresponde a cada dato; las que coinciden por nombre ya están elegidas.
+            </p>
+            <table class="table table-sm align-middle" style="font-size:.875rem">
+                <thead class="table-light"><tr><th>Dato del legajo</th><th>Columna del archivo</th><th>Ejemplo del archivo</th></tr></thead>
+                <tbody>
+                    @foreach (var f in EmployeeImport.Fields)
+                    {
+                        var col = _mapping.GetValueOrDefault(f.Field, -1);
+                        <tr>
+                            <td>@f.Header@(f.Required ? " *" : "")<div class="text-muted" style="font-size:.75rem">@f.Help</div></td>
+                            <td>
+                                <select class="form-select form-select-sm" value="@col" @onchange="e => SetMapping(f.Field, e.Value)">
+                                    <option value="-1">— No importar —</option>
+                                    @for (var i = 0; i < _data.Headers.Count; i++)
+                                    {
+                                        <option value="@i">@(string.IsNullOrWhiteSpace(_data.Headers[i]) ? $"Columna {i + 1}" : _data.Headers[i])</option>
+                                    }
+                                </select>
+                            </td>
+                            <td class="text-muted">
+                                @if (Sample(col) is { } sample)
+                                {
+                                    @sample.Value<span style="font-size:.75rem"> · fila @sample.RowNumber</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @Options()
+            <div class="hf-form-actions" style="margin-top:1rem">
+                <button class="btn btn-primary btn-sm" @onclick="Validate">Validar</button>
+                <button class="btn-hf-secondary" @onclick="Restart">Subir otro archivo</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_step == ImportStep.Preview && _preview is not null)
+{
+    <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-add-form">
+            <p class="hf-add-form-title">Vista previa de «@_fileName»</p>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
+                <span class="hf-badge hf-badge-success">@_preview.Count(ImportAction.Create) alta(s)</span>
+                <span class="hf-badge hf-badge-info">@_preview.Count(ImportAction.Update) actualización(es)</span>
+                <span class="hf-badge hf-badge-neutral">@_preview.Count(ImportAction.Skip) omitida(s)</span>
+                <span class="hf-badge @(_preview.Count(ImportAction.Error) > 0 ? "hf-badge-danger" : "hf-badge-neutral")">@_preview.Count(ImportAction.Error) con errores</span>
+            </div>
+            @if (_preview.NewJobPositions.Count > 0 || _preview.NewOrganizationUnits.Count > 0)
+            {
+                <div class="hf-alert-warning" style="margin-bottom:.75rem">
+                    <strong>Datos maestros nuevos que se crearán</strong>
+                    <ul>
+                        @if (_preview.NewJobPositions.Count > 0) { <li>Puestos: @string.Join(", ", _preview.NewJobPositions)</li> }
+                        @if (_preview.NewOrganizationUnits.Count > 0) { <li>Áreas: @string.Join(", ", _preview.NewOrganizationUnits)</li> }
+                    </ul>
+                </div>
+            }
+            @Options()
+
+            <div style="margin:.75rem 0">
+                <label class="form-check-label" style="font-size:.875rem">
+                    <input type="checkbox" class="form-check-input" @bind="_onlyIssues" /> Mostrar solo filas con errores o advertencias
+                </label>
+            </div>
+            @{
+                var shown = _preview.Rows
+                    .Where(r => !_onlyIssues || r.Errors.Count > 0 || r.Warnings.Count > 0)
+                    .OrderBy(r => r.Action == ImportAction.Error ? 0 : 1).ThenBy(r => r.RowNumber)
+                    .ToList();
+            }
+            <div class="hf-table-wrapper">
+                <table class="hf-table" style="font-size:.8125rem">
+                    <thead>
+                        <tr><th>Fila</th><th>Acción</th><th>Legajo</th><th>Apellido y nombre</th><th>Email</th><th>Ingreso</th><th>Puesto / Área</th><th>Observaciones</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in shown.Take(MaxPreviewRows))
+                        {
+                            <tr>
+                                <td>@r.RowNumber</td>
+                                <td><span class="hf-badge @ActionClass(r.Action)">@ActionLabel(r.Action)</span></td>
+                                <td>@(r.Values.EmployeeNumber ?? r.ExistingEmployeeNumber ?? (r.Action == ImportAction.Create ? "Nuevo" : ""))</td>
+                                <td>@string.Join(", ", new[] { r.Values.LastName, r.Values.FirstName }.Where(x => x is not null))</td>
+                                <td>@r.Values.Email</td>
+                                <td>@r.Values.HireDate?.ToString("dd/MM/yyyy")</td>
+                                <td>@string.Join(" / ", new[] { r.Values.JobPosition, r.Values.OrganizationUnit }.Where(x => x is not null))</td>
+                                <td>
+                                    @foreach (var e in r.Errors) { <div style="color:var(--color-destructive)">@e</div> }
+                                    @foreach (var w in r.Warnings) { <div style="color:var(--color-warning)">@w</div> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (shown.Count > MaxPreviewRows)
+            {
+                <div class="text-muted small" style="margin-top:.5rem">Se muestran las primeras @MaxPreviewRows de @shown.Count filas.</div>
+            }
+
+            @if (_preview.Count(ImportAction.Error) > 0)
+            {
+                <div class="hf-alert-error" style="margin-top:1rem">
+                    Hay @_preview.Count(ImportAction.Error) fila(s) con errores. Corríjalas en el archivo y vuelva a subirlo: la importación se aplica completa o no se aplica.
+                </div>
+            }
+            else if (!_preview.CanImport)
+            {
+                <div class="hf-alert-warning" style="margin-top:1rem">No hay filas para importar.</div>
+            }
+            <div class="hf-form-actions" style="margin-top:1rem">
+                <button class="btn btn-primary btn-sm" disabled="@(!_preview.CanImport || _importing)" @onclick="Import">
+                    @(_importing ? "Importando…" : $"Importar {_preview.Count(ImportAction.Create) + _preview.Count(ImportAction.Update)} legajo(s)")
+                </button>
+                <button class="btn-hf-secondary" @onclick="() => _step = ImportStep.Map">Volver a columnas</button>
+                <button class="btn-hf-secondary" @onclick="Restart">Subir otro archivo</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_step == ImportStep.Done && _result is not null)
+{
+    <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-add-form">
+            <p class="hf-add-form-title">Importación terminada</p>
+            <ul style="font-size:.875rem">
+                <li>@_result.Created legajo(s) creado(s)</li>
+                <li>@_result.Updated legajo(s) actualizado(s)</li>
+                <li>@_result.Skipped fila(s) omitida(s)</li>
+                @if (_result.JobPositionsCreated + _result.OrganizationUnitsCreated > 0)
+                {
+                    <li>@_result.JobPositionsCreated puesto(s) y @_result.OrganizationUnitsCreated área(s) nuevos en Datos maestros</li>
+                }
+            </ul>
+            <div class="hf-form-actions">
+                <a class="btn btn-primary btn-sm" href="employees">Ver legajos</a>
+                <button class="btn-hf-secondary" @onclick="Restart">Importar otro archivo</button>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="hf-section">
+    <div class="hf-section-header"><h2 class="hf-section-title">Últimas importaciones</h2></div>
+    @if (_batches.Count == 0)
+    {
+        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Todavía no se importaron legajos.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table" style="font-size:.875rem">
+                <thead><tr><th>Fecha</th><th>Archivo</th><th>Usuario</th><th>Filas</th><th>Altas</th><th>Actualizados</th><th>Omitidas</th></tr></thead>
+                <tbody>
+                    @foreach (var b in _batches)
+                    {
+                        <tr>
+                            <td>@b.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@b.FileName</td>
+                            <td>@b.ImportedBy</td>
+                            <td>@b.TotalRows</td>
+                            <td>@b.Created</td>
+                            <td>@b.Updated</td>
+                            <td>@b.Skipped</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private enum ImportStep { Upload, Map, Preview, Done }
+    private static readonly (ImportStep, string)[] Steps =
+        [(ImportStep.Upload, "Archivo"), (ImportStep.Map, "Columnas"), (ImportStep.Preview, "Vista previa"), (ImportStep.Done, "Resultado")];
+    private const int MaxPreviewRows = 300;
+    private static readonly Lazy<string> Template = new(() =>
+        "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + Convert.ToBase64String(SpreadsheetReader.BuildTemplate()));
+    private static string TemplateDataUri => Template.Value;
+
+    private ImportStep _step = ImportStep.Upload;
+    private string? _error;
+    private bool _reading, _importing, _onlyIssues;
+    private string _fileName = "";
+    private SpreadsheetData? _data;
+    private Dictionary<ImportField, int> _mapping = [];
+    private ExistingRowMode _mode = ExistingRowMode.Skip;
+    private bool _createMissing = true;
+    private ImportPreview? _preview;
+    private ImportResult? _result;
+    private List<EmployeeImportBatch> _batches = [];
+    private Guid _tenantId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tenantId = await CurrentUser.GetTenantIdAsync();
+        await LoadBatches();
+    }
+
+    private async Task LoadBatches()
+        => _batches = await DbContext.EmployeeImportBatches
+            .Where(b => b.TenantId == _tenantId && !b.IsDeleted)
+            .OrderByDescending(b => b.CreatedAt).Take(10).ToListAsync();
+
+    private RenderFragment Options() => @<div style="display:flex;gap:2rem;flex-wrap:wrap;font-size:.875rem;margin-top:.5rem">
+        <div>
+            <strong>Si el legajo ya existe</strong> (mismo número de legajo o email corporativo)
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="mode" id="mode-skip" checked="@(_mode == ExistingRowMode.Skip)" @onchange="() => SetMode(ExistingRowMode.Skip)" />
+                <label class="form-check-label" for="mode-skip">Omitir la fila</label>
+            </div>
+            <div class="form-check">
+                <input class="form-check-input" type="radio" name="mode" id="mode-update" checked="@(_mode == ExistingRowMode.Update)" @onchange="() => SetMode(ExistingRowMode.Update)" />
+                <label class="form-check-label" for="mode-update">Actualizar sus datos con las celdas completas del archivo</label>
+            </div>
+        </div>
+        <div>
+            <strong>Puestos y áreas</strong>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="create-missing" checked="@_createMissing" @onchange="ToggleCreateMissing" />
+                <label class="form-check-label" for="create-missing">Crear en Datos maestros los que no existen</label>
+            </div>
+        </div>
+    </div>;
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        if (!await CurrentUser.CanAsync(Permissions.EmployeesManage)) { _error = "No tiene permisos para importar legajos."; return; }
+        var file = e.File;
+        if (!SpreadsheetReader.IsSupported(file.Name)) { _error = "Formato no admitido: suba un archivo .xlsx o .csv."; return; }
+        if (file.Size > SpreadsheetReader.MaxFileBytes) { _error = $"El archivo supera los {SpreadsheetReader.MaxFileBytes / 1024 / 1024} MB."; return; }
+
+        _reading = true;
+        try
+        {
+            using var buffer = new MemoryStream();
+            await file.OpenReadStream(SpreadsheetReader.MaxFileBytes).CopyToAsync(buffer);
+            buffer.Position = 0;
+            var data = SpreadsheetReader.Read(buffer, file.Name);
+            if (data.Headers.Count == 0 || data.Rows.Count == 0) { _error = "El archivo no tiene filas para importar (la primera fila debe tener los encabezados)."; return; }
+            if (data.Rows.Count > EmployeeImport.MaxRows) { _error = $"El archivo tiene {data.Rows.Count} filas; el máximo es {EmployeeImport.MaxRows}. Divídalo en varios archivos."; return; }
+            _data = data;
+            _fileName = file.Name;
+            _mapping = EmployeeImport.AutoMap(data.Headers.Select(h => h?.TrimEnd('*', ' ')).ToList());
+            _step = ImportStep.Map;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or ArgumentException)
+        {
+            _error = "No se pudo leer el archivo. Verifique que sea una planilla .xlsx o .csv válida.";
+        }
+        finally { _reading = false; }
+    }
+
+    private void SetMapping(ImportField field, object? value)
+    {
+        var index = int.TryParse(value?.ToString(), out var i) ? i : -1;
+        if (index < 0) _mapping.Remove(field);
+        else
+        {
+            // Una columna corresponde a un solo dato
+            foreach (var other in _mapping.Where(m => m.Value == index && m.Key != field).Select(m => m.Key).ToList()) _mapping.Remove(other);
+            _mapping[field] = index;
+        }
+    }
+
+    /// <summary>Primer valor no vacío de la columna y la fila de la planilla de donde sale.</summary>
+    private (string Value, int RowNumber)? Sample(int col)
+    {
+        if (col < 0 || _data is null) return null;
+        foreach (var r in _data.Rows)
+            if (col < r.Cells.Count && !string.IsNullOrWhiteSpace(r.Cells[col]))
+                return (r.Cells[col]!.Trim(), r.RowNumber);
+        return null;
+    }
+
+    private async Task SetMode(ExistingRowMode mode) { _mode = mode; await Revalidate(); }
+    private async Task ToggleCreateMissing(ChangeEventArgs e) { _createMissing = e.Value is true; await Revalidate(); }
+    private async Task Revalidate() { if (_step == ImportStep.Preview) await Validate(); }
+
+    private async Task Validate()
+    {
+        _error = null;
+        if (_data is null) return;
+        var hasNames = _mapping.ContainsKey(ImportField.LastName) && _mapping.ContainsKey(ImportField.FirstName);
+        var hasKey = _mapping.ContainsKey(ImportField.EmployeeNumber) || _mapping.ContainsKey(ImportField.Email);
+        if (!hasNames && !hasKey)
+        {
+            _error = "Elija al menos las columnas de Apellido y Nombre (o Legajo / Email corporativo para actualizar).";
+            return;
+        }
+        _preview = await EmployeeImportService.PreviewAsync(DbContext, _tenantId, _data.Rows, _mapping, new ImportOptions(_mode, _createMissing));
+        _step = ImportStep.Preview;
+    }
+
+    private async Task Import()
+    {
+        _error = null;
+        if (_data is null) return;
+        if (!await CurrentUser.CanAsync(Permissions.EmployeesManage)) { _error = "No tiene permisos para importar legajos."; return; }
+        _importing = true;
+        try
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User.Identity?.Name;
+            var (preview, result) = await EmployeeImportService.ApplyAsync(DbContext, _tenantId, _data.Rows, _mapping,
+                new ImportOptions(_mode, _createMissing), _fileName, user);
+            _preview = preview;
+            if (result is null)
+            {
+                _error = "Los datos cambiaron desde la vista previa y ahora hay filas con errores. Revíselas antes de importar.";
+                return;
+            }
+            _result = result;
+            _step = ImportStep.Done;
+            await LoadBatches();
+        }
+        catch (DbUpdateException)
+        {
+            DbContext.ChangeTracker.Clear();
+            _error = "No se pudo guardar la importación y no se aplicó ningún cambio. Vuelva a intentarlo.";
+        }
+        finally { _importing = false; }
+    }
+
+    private void Restart()
+    {
+        _step = ImportStep.Upload;
+        _data = null; _preview = null; _result = null; _error = null; _mapping = [];
+    }
+
+    private static string ActionLabel(ImportAction a) => a switch
+    {
+        ImportAction.Create => "Alta",
+        ImportAction.Update => "Actualizar",
+        ImportAction.Skip   => "Omitir",
+        _                   => "Error"
+    };
+
+    private static string ActionClass(ImportAction a) => a switch
+    {
+        ImportAction.Create => "hf-badge-success",
+        ImportAction.Update => "hf-badge-info",
+        ImportAction.Skip   => "hf-badge-neutral",
+        _                   => "hf-badge-danger"
+    };
+}

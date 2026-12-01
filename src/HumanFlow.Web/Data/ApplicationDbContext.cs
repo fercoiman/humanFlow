@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using HumanFlow.Domain.Common;
 using HumanFlow.Domain.Contacts;
 using HumanFlow.Domain.Employees;
+using HumanFlow.Domain.Employees.Import;
 using HumanFlow.Domain.Geography;
 using HumanFlow.Domain.Labor;
 using HumanFlow.Domain.Organization;
@@ -40,6 +41,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SalaryHistory> SalaryHistories => Set<SalaryHistory>();
     public DbSet<EmployeeLeave> EmployeeLeaves => Set<EmployeeLeave>();
     public DbSet<Holiday> Holidays => Set<Holiday>();
+    public DbSet<EmployeeImportBatch> EmployeeImportBatches => Set<EmployeeImportBatch>();
     public DbSet<TenantLaborSettings> TenantLaborSettings => Set<TenantLaborSettings>();
 
     // ── Aislamiento por tenant ─────────────────────────────────────────
@@ -137,6 +139,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasIndex(x => x.TenantId).IsUnique();
             entity.Property(x => x.ConventionName).HasMaxLength(200);
             entity.Property(x => x.SeveranceCap).HasPrecision(18, 2);
+        });
+
+        builder.Entity<EmployeeImportBatch>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.Property(x => x.FileName).HasMaxLength(260);
+            entity.Property(x => x.ImportedBy).HasMaxLength(256);
         });
 
         builder.Entity<Holiday>(entity =>
