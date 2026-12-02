@@ -42,6 +42,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<EmployeeLeave> EmployeeLeaves => Set<EmployeeLeave>();
     public DbSet<Holiday> Holidays => Set<Holiday>();
     public DbSet<EmployeeImportBatch> EmployeeImportBatches => Set<EmployeeImportBatch>();
+    public DbSet<WorkLocation> WorkLocations => Set<WorkLocation>();
+    public DbSet<EmployeeWorkplace> EmployeeWorkplaces => Set<EmployeeWorkplace>();
     public DbSet<TenantLaborSettings> TenantLaborSettings => Set<TenantLaborSettings>();
 
     // ── Aislamiento por tenant ─────────────────────────────────────────
@@ -150,8 +152,38 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.Entity<Holiday>(entity =>
         {
-            entity.HasIndex(x => new { x.TenantId, x.Date }).IsUnique().HasFilter("[IsDeleted] = 0");
+            entity.HasIndex(x => new { x.TenantId, x.CountryCode, x.StateName, x.Date }).IsUnique().HasFilter("[IsDeleted] = 0");
             entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.CountryCode).HasMaxLength(2).IsRequired();
+            entity.Property(x => x.StateName).HasMaxLength(100);
+        });
+
+        builder.Entity<WorkLocation>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("[IsDeleted] = 0");
+            entity.Property(x => x.Name).HasMaxLength(150);
+            entity.Property(x => x.Code).HasMaxLength(30);
+            entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.StateName).HasMaxLength(100);
+            entity.Property(x => x.AddressStreet).HasMaxLength(250);
+        });
+
+        builder.Entity<EmployeeWorkplace>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate });
+            entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.StateName).HasMaxLength(100);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.OverrideReason).HasMaxLength(1000);
+            entity.HasOne<Employee>().WithMany()
+                  .HasForeignKey(x => x.EmployeeId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<WorkLocation>().WithMany()
+                  .HasForeignKey(x => x.WorkLocationId)
+                  .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<WorkLocation>().WithMany()
+                  .HasForeignKey(x => x.HolidayLocationId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<EmployeeLeave>(entity =>

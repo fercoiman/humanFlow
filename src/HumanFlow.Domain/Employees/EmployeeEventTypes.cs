@@ -12,4 +12,5 @@ public static class EmployeeEventTypes
     public const string ApplicationLinked = "application-linked";
     public const string ApplicationUnlinked = "application-unlinked";
     public const string ImportUpdated = "import-updated";
+    public const string WorkplaceChanged = "workplace-changed";
 }

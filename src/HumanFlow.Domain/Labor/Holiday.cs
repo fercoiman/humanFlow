@@ -19,6 +19,10 @@ public sealed class Holiday : AuditableEntity, ITenantScoped
 {
     public Guid TenantId { get; set; }
     public DateOnly Date { get; set; }
+    /// <summary>País del feriado (ISO alfa-2).</summary>
+    public string CountryCode { get; set; } = "AR";
+    /// <summary>Provincia/estado: null = todo el país.</summary>
+    public string? StateName { get; set; }
     public required string Name { get; set; }
     public HolidayKind Kind { get; set; } = HolidayKind.National;
     /// <summary>La empresa no trabaja ese día: se descuenta de los días hábiles.</summary>

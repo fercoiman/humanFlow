@@ -13,8 +13,10 @@ public static class TenantCountries
         ("ES", "España"),
         ("US", "Estados Unidos"),
         ("MX", "México"),
+        ("PA", "Panamá"),
         ("PY", "Paraguay"),
         ("PE", "Perú"),
+        ("KN", "San Cristóbal y Nieves"),
         ("UY", "Uruguay")
     ];
 
