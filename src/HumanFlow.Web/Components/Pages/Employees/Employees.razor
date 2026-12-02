@@ -7,6 +7,7 @@
 @using HumanFlow.Domain.Employees
 @using HumanFlow.Domain.Geography
 @using HumanFlow.Domain.Organization
+@using HumanFlow.Domain.Tenancy
 @using HumanFlow.Web.Data
 @using Microsoft.EntityFrameworkCore
 @using System.Text.RegularExpressions
@@ -156,6 +157,36 @@ else
                             <div class="invalid-feedback d-block">@_errors["HireDate"]</div>
                         }
                     </div>
+
+                    <!-- Lugar de trabajo (define feriados y ley laboral) -->
+                    <div>
+                        <label class="hf-field-label form-label" for="nf-workplace">Lugar de trabajo</label>
+                        <select id="nf-workplace" class="form-select form-select-sm" @bind="_nf.Workplace">
+                            <option value="">— Sin asignar (país de la empresa) —</option>
+                            @foreach (var l in _locations.Where(l => l.IsActive))
+                            {
+                                <option value="@l.Id.ToString()">@l.Name (@TenantCountries.NameOf(l.CountryCode))</option>
+                            }
+                            <option value="@RemoteOption">Remoto</option>
+                        </select>
+                    </div>
+                    @if (_nf.Workplace == RemoteOption)
+                    {
+                        <div>
+                            <label class="hf-field-label form-label" for="nf-remote-country">País desde el que trabaja <span style="color:var(--color-destructive)">*</span></label>
+                            <select id="nf-remote-country" class="@($"form-select form-select-sm {(HasError("RemoteCountry") ? "is-invalid" : "")}")" @bind="_nf.RemoteCountry">
+                                <option value="">— Elegir —</option>
+                                @foreach (var c in TenantCountries.All)
+                                {
+                                    <option value="@c.Code">@c.Name</option>
+                                }
+                            </select>
+                            @if (HasError("RemoteCountry"))
+                            {
+                                <div class="invalid-feedback d-block">@_errors["RemoteCountry"]</div>
+                            }
+                        </div>
+                    }
                 </div>
 
                 <div class="hf-form-actions">
@@ -167,6 +198,20 @@ else
     }
 
     <div class="hf-section">
+        @if (_locations.Count > 0 && _employees.Count > 0)
+        {
+            <div style="display:flex;justify-content:flex-end;padding:.75rem 1rem 0">
+                <select class="form-select form-select-sm" style="width:auto" aria-label="Filtrar por ubicación" @bind="_locationFilter">
+                    <option value="">Todas las ubicaciones</option>
+                    @foreach (var l in _locations)
+                    {
+                        <option value="@l.Id.ToString()">@l.Name</option>
+                    }
+                    <option value="@RemoteOption">Remoto</option>
+                    <option value="@UnassignedOption">Sin asignar</option>
+                </select>
+            </div>
+        }
         @if (_employees.Count == 0)
         {
             <div class="hf-section-body" style="padding:3rem;text-align:center;color:var(--color-foreground-muted)">
@@ -183,13 +228,14 @@ else
                             <th>Nombre</th>
                             <th>Email</th>
                             <th>Localidad</th>
+                            <th>Ubicación</th>
                             <th>Ingreso</th>
                             <th>Estado</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var employee in _employees)
+                        @foreach (var employee in _employees.Where(MatchesLocationFilter))
                         {
                             var loc = LocationLabel(employee);
                             <tr>
@@ -205,6 +251,16 @@ else
                                     @if (!string.IsNullOrEmpty(loc))
                                     {
                                         <span>@loc</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="opacity:.4">—</span>
+                                    }
+                                </td>
+                                <td style="color:var(--color-foreground-muted);font-size:.8125rem">
+                                    @if (_workplaces.TryGetValue(employee.Id, out var wp))
+                                    {
+                                        <span>@WorkplaceService.Describe(wp, _locationsById)</span>
                                     }
                                     else
                                     {
@@ -252,6 +308,13 @@ else
     private List<City> _cities = [];
     private List<Locality> _localities = [];
     private NewEmployeeForm _nf = new();
+    // Lugar de trabajo: sedes del tenant (incluidas inactivas) y período vigente por empleado
+    private const string RemoteOption = "remote";
+    private const string UnassignedOption = "none";
+    private List<WorkLocation> _locations = [];
+    private Dictionary<Guid, WorkLocation> _locationsById = [];
+    private Dictionary<Guid, EmployeeWorkplace> _workplaces = [];
+    private string _locationFilter = "";
 
     protected override async Task OnInitializedAsync() => await LoadAll();
 
@@ -285,6 +348,18 @@ else
             .Where(l => l.TenantId == tid && !l.IsDeleted)
             .ToListAsync();
 
+        _locations = await DbContext.WorkLocations
+            .Where(l => l.TenantId == tid && !l.IsDeleted)
+            .OrderBy(l => l.Name)
+            .ToListAsync();
+        _locationsById = _locations.ToDictionary(l => l.Id);
+        _workplaces = (await DbContext.EmployeeWorkplaces
+                .Where(w => w.TenantId == tid && !w.IsDeleted && w.EndDate == null)
+                .ToListAsync())
+            .GroupBy(w => w.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(w => w.StartDate).First());
+        if (_showForm is false) _nf = NewForm();
+
         _loading = false;
     }
 
@@ -303,6 +378,9 @@ else
 
         if (_nf.Status == EmployeeStatus.Active && _nf.HireDate is null)
             _errors["HireDate"] = "La fecha de ingreso es obligatoria para empleados activos.";
+
+        if (_nf.Workplace == RemoteOption && string.IsNullOrWhiteSpace(_nf.RemoteCountry))
+            _errors["RemoteCountry"] = "Indique el país desde el que trabaja.";
 
         return _errors.Count == 0;
     }
@@ -365,6 +443,20 @@ else
         }
 
         await DbContext.SaveChangesAsync();
+
+        // Lugar de trabajo inicial: desde el ingreso (o hoy). Primera asignación: sin advertencias.
+        var workplace = WorkplaceInputFor(_nf);
+        if (workplace is not null)
+        {
+            var error = await WorkplaceService.ChangeAsync(DbContext, tid, employee.Id, workplace, null);
+            if (error is not null)
+            {
+                // El legajo ya quedó creado: se informa y se puede asignar desde el legajo
+                _formError = $"Legajo {empNumber} creado, pero no se pudo asignar el lugar de trabajo: {error}";
+                await LoadAll();
+                return;
+            }
+        }
         Nav.NavigateTo($"/employees/{employee.Id}");
     }
 
@@ -373,7 +465,36 @@ else
         _showForm = false;
         _formError = null;
         _errors.Clear();
-        _nf = new();
+        _nf = NewForm();
+    }
+
+    /// <summary>Formulario vacío; si la empresa tiene una sola sede activa, viene preseleccionada.</summary>
+    private NewEmployeeForm NewForm()
+    {
+        var active = _locations.Where(l => l.IsActive).ToList();
+        return new NewEmployeeForm { Workplace = active.Count == 1 ? active[0].Id.ToString() : "" };
+    }
+
+    private static WorkplaceInput? WorkplaceInputFor(NewEmployeeForm f)
+    {
+        var start = f.HireDate ?? DateOnly.FromDateTime(DateTime.Today);
+        if (f.Workplace == RemoteOption)
+            return new WorkplaceInput(start, WorkMode.Remote, null, f.RemoteCountry, null, null, HolidaySource.Own, null, null);
+        return Guid.TryParse(f.Workplace, out var locationId)
+            ? new WorkplaceInput(start, WorkMode.OnSite, locationId, null, null, null, HolidaySource.Own, null, null)
+            : null;
+    }
+
+    private bool MatchesLocationFilter(Employee e)
+    {
+        if (_locationFilter == "") return true;
+        var wp = _workplaces.GetValueOrDefault(e.Id);
+        return _locationFilter switch
+        {
+            UnassignedOption => wp is null,
+            RemoteOption     => wp?.Mode == WorkMode.Remote,
+            _                => wp?.Mode == WorkMode.OnSite && wp.WorkLocationId?.ToString() == _locationFilter
+        };
     }
 
     private bool HasError(string field) => _errors.ContainsKey(field);
@@ -439,5 +560,8 @@ else
         public string OrganizationUnitId { get; set; } = "";
         public EmployeeStatus Status { get; set; } = EmployeeStatus.Active;
         public DateOnly? HireDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        /// <summary>Id de sede, <c>remote</c> o vacío (sin asignar).</summary>
+        public string Workplace { get; set; } = "";
+        public string? RemoteCountry { get; set; }
     }
 }

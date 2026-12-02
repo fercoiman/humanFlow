@@ -79,6 +79,13 @@ public static class WorkplaceRules
             : null;
     }
 
+    public const string Art66Warning =
+        "Cambio del lugar de trabajo (art. 66 LCT): no puede alterar condiciones esenciales del contrato ni causar perjuicio material o moral al trabajador.";
+
+    /// <summary>Advertencias al cambiar el lugar de trabajo: art. 66 LCT si hoy rige la ley argentina y no es la primera asignación.</summary>
+    public static IReadOnlyList<string> ChangeWarnings(string? currentLawCountry, bool isFirstAssignment)
+        => !isFirstAssignment && LeaveCompliance.AppliesArgentineLaw(currentLawCountry) ? [Art66Warning] : [];
+
     private static string TenantOrDefault(string? tenantCountry)
         => string.IsNullOrWhiteSpace(tenantCountry) ? DefaultCountry : tenantCountry;
 }

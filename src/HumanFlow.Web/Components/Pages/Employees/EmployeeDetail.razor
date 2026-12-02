@@ -658,6 +658,12 @@ else
     <!-- ══ TAB: HISTORIAL DE PUESTOS ══════════════════════ -->
     @if (Tab == "puestos")
     {
+        @if (_calendar is not null)
+        {
+            <EmployeeWorkplaceSection TenantId="_employee.TenantId" EmployeeId="_employee.Id" HireDate="_employee.HireDate"
+                                      Calendar="_calendar" CanManage="Can(Permissions.EmployeesManage)" OnChanged="LoadAll" />
+        }
+
         <div class="hf-section">
             <div class="hf-section-header">
                 <h2 class="hf-section-title">Historial de puestos</h2>

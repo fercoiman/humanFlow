@@ -1,0 +1,335 @@
+@using HumanFlow.Domain.Employees
+@using HumanFlow.Domain.Geography
+@using HumanFlow.Domain.Labor
+@using HumanFlow.Domain.Organization
+@using HumanFlow.Domain.Security
+@using HumanFlow.Domain.Tenancy
+@using HumanFlow.Web.Components.Shared
+@using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject CurrentUserService CurrentUser
+
+@* Lugar de trabajo del empleado: define qué feriados y qué ley laboral lo rigen en cada fecha. *@
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Lugar de trabajo</h2>
+        @if (CanManage && _form is null)
+        {
+            <button class="btn btn-primary btn-sm" @onclick="StartChange">Cambiar lugar</button>
+        }
+    </div>
+
+    <div class="hf-section-body" style="font-size:.875rem">
+        @{ var today = DateOnly.FromDateTime(DateTime.Today); var current = Calendar.Current(today); var law = Calendar.LawCountryAt(today); }
+        <div>
+            <strong>Actual:</strong>
+            @if (current is null)
+            {
+                <span>Sin asignar: rige el país de la empresa (@TenantCountries.NameOf(Calendar.TenantCountry ?? LeaveCompliance.Argentina)).</span>
+            }
+            else
+            {
+                <span>@WorkplaceService.Describe(current, Calendar.Locations)</span>
+            }
+        </div>
+        <div style="color:var(--color-foreground-muted)">
+            Ley laboral aplicada: @TenantCountries.NameOf(law)@(LeaveCompliance.AppliesArgentineLaw(law) ? " (LCT 20.744)" : " (sin reglas cargadas)")
+        </div>
+    </div>
+
+    @if (_error is not null && _form is null)
+    {
+        <div class="hf-alert-error" style="margin:.5rem 0">@_error</div>
+    }
+
+    @if (Calendar.Periods.Count > 0)
+    {
+        var last = Calendar.Periods.OrderBy(p => p.StartDate).Last();
+        @foreach (var p in Calendar.Periods.OrderByDescending(p => p.StartDate))
+        {
+            <div class="hf-timeline-item">
+                <div class="hf-timeline-marker">
+                    <div class="hf-timeline-dot @(p.EndDate is null ? "current" : "")"></div>
+                </div>
+                <div class="hf-timeline-body">
+                    <div class="hf-timeline-title">
+                        @WorkplaceService.Describe(p, Calendar.Locations)
+                        @if (p.EndDate is null) { <span class="hf-badge hf-badge-success" style="margin-left:.5rem;font-size:.625rem">Actual</span> }
+                    </div>
+                    <div class="hf-timeline-dates">
+                        @p.StartDate.ToString("dd/MM/yyyy") — @(p.EndDate?.ToString("dd/MM/yyyy") ?? "Presente")
+                        @if (CanManage && p.Id == last.Id && _form is null)
+                        {
+                            <button class="btn btn-xs btn-outline-primary ms-2" @onclick="() => StartEdit(p)">Editar</button>
+                            <button class="btn btn-xs btn-outline-danger ms-1" @onclick="() => _deleteId = p.Id">Borrar</button>
+                        }
+                    </div>
+                    @if (!string.IsNullOrEmpty(p.Notes) || !string.IsNullOrEmpty(p.OverrideReason))
+                    {
+                        <div style="font-size:.8125rem;color:var(--color-foreground-muted);margin-top:.25rem;font-style:italic">
+                            @p.Notes
+                            @if (!string.IsNullOrEmpty(p.OverrideReason)) { <div style="color:var(--color-warning)">⚠ Excepción legal: @p.OverrideReason</div> }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+
+    @if (_form is not null)
+    {
+        <div class="hf-add-form">
+            <p class="hf-add-form-title">@(_editId is null ? "Cambiar lugar de trabajo" : "Corregir el último lugar de trabajo")</p>
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                    <HfInputDate TValue="DateOnly" @bind-Value="_form.StartDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="wp-mode">Modalidad</label>
+                    <select id="wp-mode" class="form-select form-select-sm" @bind="_form.Mode">
+                        <option value="@WorkMode.OnSite">En una sede</option>
+                        <option value="@WorkMode.Remote">Remoto</option>
+                    </select>
+                </div>
+                @if (_form.Mode == WorkMode.OnSite)
+                {
+                    <div>
+                        <label class="hf-field-label form-label" for="wp-location">Sede <span style="color:var(--color-destructive)">*</span></label>
+                        <select id="wp-location" class="form-select form-select-sm" @bind="_form.WorkLocationId">
+                            <option value="">— Elegir —</option>
+                            @foreach (var l in Selectable())
+                            {
+                                <option value="@l.Id.ToString()">@l.Name (@TenantCountries.NameOf(l.CountryCode))</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else
+                {
+                    <div>
+                        <label class="hf-field-label form-label" for="wp-country">País desde el que trabaja <span style="color:var(--color-destructive)">*</span></label>
+                        <select id="wp-country" class="form-select form-select-sm" value="@_form.CountryCode" @onchange="OnCountryChanged">
+                            <option value="">— Elegir —</option>
+                            @foreach (var c in TenantCountries.All)
+                            {
+                                <option value="@c.Code">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label" for="wp-state">Provincia/estado</label>
+                        <input id="wp-state" class="form-control form-control-sm" @bind="_form.StateName" />
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label" for="wp-city">Ciudad</label>
+                        <select id="wp-city" class="form-select form-select-sm" @bind="_form.CityId">
+                            <option value="">— Sin ciudad —</option>
+                            @foreach (var c in _cities.Where(c => c.Country?.IsoCode == _form.CountryCode))
+                            {
+                                <option value="@c.Id.ToString()">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label" for="wp-source">Feriados</label>
+                        <select id="wp-source" class="form-select form-select-sm" @bind="_form.HolidaySource">
+                            <option value="@HolidaySource.Own">De su país / provincia</option>
+                            <option value="@HolidaySource.Location">De una sede</option>
+                        </select>
+                    </div>
+                    @if (_form.HolidaySource == HolidaySource.Location)
+                    {
+                        <div>
+                            <label class="hf-field-label form-label" for="wp-holiday-location">Sede de la que toma los feriados <span style="color:var(--color-destructive)">*</span></label>
+                            <select id="wp-holiday-location" class="form-select form-select-sm" @bind="_form.HolidayLocationId">
+                                <option value="">— Elegir —</option>
+                                @foreach (var l in Selectable())
+                                {
+                                    <option value="@l.Id.ToString()">@l.Name (@TenantCountries.NameOf(l.CountryCode))</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                }
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label" for="wp-notes">Notas</label>
+                    <textarea id="wp-notes" class="form-control form-control-sm" rows="2" @bind="_form.Notes"></textarea>
+                </div>
+                @if (_warnings.Count > 0)
+                {
+                    <div class="hf-alert-warning hf-form-grid-full">
+                        <strong>Advertencias de la Ley de Contrato de Trabajo</strong>
+                        <ul>
+                            @foreach (var w in _warnings) { <li>@w</li> }
+                        </ul>
+                        <label class="hf-field-label form-label" for="wp-reason">Motivo para registrarlo igual (acuerdo de partes, pedido del empleado, etc.)</label>
+                        <input id="wp-reason" class="form-control form-control-sm" @bind="_reason" @bind:event="oninput" />
+                    </div>
+                }
+                @if (_error is not null)
+                {
+                    <div class="hf-alert-error hf-form-grid-full">@_error</div>
+                }
+            </div>
+            <div class="hf-form-actions">
+                <button class="btn btn-primary btn-sm" @onclick="() => Save(false)">Guardar</button>
+                @if (_warnings.Count > 0)
+                {
+                    <button class="btn btn-warning btn-sm" @onclick="() => Save(true)">Registrar igual</button>
+                }
+                <button class="btn-hf-secondary" @onclick="Cancel">Cancelar</button>
+            </div>
+        </div>
+    }
+
+    @if (_deleteId is not null)
+    {
+        <div class="hf-delete-overlay">
+            <div class="hf-delete-box">
+                <p>¿Borrar el último lugar de trabajo? Vuelve a regir el anterior (o el país de la empresa si no hay otro).</p>
+                <div class="d-flex gap-2 justify-content-end mt-3">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _deleteId = null">Cancelar</button>
+                    <button class="btn btn-sm btn-danger" @onclick="Delete">Borrar</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter, EditorRequired] public Guid EmployeeId { get; set; }
+    [Parameter] public DateOnly? HireDate { get; set; }
+    [Parameter, EditorRequired] public EmployeeCalendar Calendar { get; set; } = default!;
+    [Parameter] public bool CanManage { get; set; }
+    /// <summary>Se dispara después de guardar: el legajo recarga su calendario.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private List<City> _cities = [];
+    private WorkplaceForm? _form;
+    private Guid? _editId;
+    private Guid? _deleteId;
+    private IReadOnlyList<string> _warnings = [];
+    private string? _reason;
+    private string? _error;
+
+    private sealed class WorkplaceForm
+    {
+        public DateOnly StartDate { get; set; }
+        public WorkMode Mode { get; set; } = WorkMode.OnSite;
+        public string? WorkLocationId { get; set; }
+        public string? CountryCode { get; set; }
+        public string? StateName { get; set; }
+        public string? CityId { get; set; }
+        public HolidaySource HolidaySource { get; set; } = HolidaySource.Own;
+        public string? HolidayLocationId { get; set; }
+        public string? Notes { get; set; }
+
+        public WorkplaceInput ToInput() => new(
+            StartDate, Mode, Parse(WorkLocationId), string.IsNullOrWhiteSpace(CountryCode) ? null : CountryCode,
+            StateName, Parse(CityId), HolidaySource, Parse(HolidayLocationId), Notes);
+
+        private static Guid? Parse(string? v) => Guid.TryParse(v, out var g) ? g : null;
+    }
+
+    protected override async Task OnInitializedAsync()
+        => _cities = await DbContext.Cities.Include(c => c.Country)
+            .Where(c => c.TenantId == TenantId && !c.IsDeleted)
+            .OrderBy(c => c.Name).ToListAsync();
+
+    /// <summary>Sedes activas; al corregir, también la sede ya asignada aunque esté inactiva.</summary>
+    private IEnumerable<WorkLocation> Selectable()
+        => Calendar.Locations.Values
+            .Where(l => !l.IsDeleted && (l.IsActive || (_editId is not null
+                        && (l.Id.ToString() == _form?.WorkLocationId || l.Id.ToString() == _form?.HolidayLocationId))))
+            .OrderBy(l => l.Name);
+
+    private void StartChange()
+    {
+        _editId = null;
+        _warnings = [];
+        _reason = null;
+        _error = null;
+        var first = Calendar.Periods.Count == 0;
+        var active = Calendar.Locations.Values.Where(l => l.IsActive && !l.IsDeleted).ToList();
+        _form = new WorkplaceForm
+        {
+            StartDate = first && HireDate is DateOnly hire ? hire : DateOnly.FromDateTime(DateTime.Today),
+            WorkLocationId = active.Count == 1 ? active[0].Id.ToString() : null
+        };
+    }
+
+    private void StartEdit(EmployeeWorkplace p)
+    {
+        _editId = p.Id;
+        _warnings = [];
+        _reason = null;
+        _error = null;
+        _form = new WorkplaceForm
+        {
+            StartDate = p.StartDate, Mode = p.Mode, WorkLocationId = p.WorkLocationId?.ToString(),
+            CountryCode = p.CountryCode, StateName = p.StateName, CityId = p.CityId?.ToString(),
+            HolidaySource = p.HolidaySource, HolidayLocationId = p.HolidayLocationId?.ToString(), Notes = p.Notes
+        };
+    }
+
+    private void OnCountryChanged(ChangeEventArgs e)
+    {
+        if (_form is null) return;
+        _form.CountryCode = e.Value?.ToString();
+        _form.CityId = null;
+    }
+
+    private void Cancel()
+    {
+        _form = null;
+        _warnings = [];
+        _error = null;
+    }
+
+    private async Task<bool> Authorize()
+    {
+        _error = await CurrentUser.CanAsync(Permissions.EmployeesManage) ? null : "No tiene permisos para realizar esta acción.";
+        return _error is null;
+    }
+
+    private async Task Save(bool force)
+    {
+        if (_form is null || !await Authorize()) return;
+        var input = _form.ToInput();
+        if (_editId is { } id)
+        {
+            _error = await WorkplaceService.UpdateLastAsync(DbContext, TenantId, id, input);
+        }
+        else
+        {
+            // Ley laboral: solo advierte (art. 66 LCT); para registrar igual hace falta un motivo
+            var lawBefore = Calendar.LawCountryAt(input.StartDate == default ? DateOnly.FromDateTime(DateTime.Today) : input.StartDate.AddDays(-1));
+            _warnings = WorkplaceRules.ChangeWarnings(lawBefore, isFirstAssignment: Calendar.Periods.Count == 0);
+            if (_warnings.Count > 0 && !force) { _error = null; return; }
+            if (_warnings.Count > 0 && string.IsNullOrWhiteSpace(_reason))
+            {
+                _error = "Indique el motivo para registrar el cambio a pesar de las advertencias.";
+                return;
+            }
+            _error = await WorkplaceService.ChangeAsync(DbContext, TenantId, EmployeeId, input, _warnings.Count > 0 ? _reason : null);
+        }
+        if (_error is not null) return;
+        _form = null;
+        _warnings = [];
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Delete()
+    {
+        var id = _deleteId;
+        _deleteId = null;
+        if (id is null || !await Authorize()) return;
+        _error = await WorkplaceService.DeleteLastAsync(DbContext, TenantId, id.Value);
+        if (_error is null) await OnChanged.InvokeAsync();
+    }
+}
