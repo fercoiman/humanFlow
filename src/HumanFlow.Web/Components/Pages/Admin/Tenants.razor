@@ -282,9 +282,9 @@ else
             var adminRole = await TenantSetup.CreateBaseRolesAsync(DbContext, tenant.Id);
             if (_create.SeedGeography)
                 await StartupInitializer.SeedGeographyAsync(DbContext, tenant.Id, NullLogger.Instance);
-            if (LeaveCompliance.AppliesArgentineLaw(tenant.CountryCode))
+            if (tenant.CountryCode is { } country && TenantSetup.SeedableCountries.Contains(country))
                 foreach (var y in new[] { DateTime.Today.Year, DateTime.Today.Year + 1 })
-                    await TenantSetup.SeedArgentineHolidaysAsync(DbContext, tenant.Id, y);
+                    await TenantSetup.SeedNationalHolidaysAsync(DbContext, tenant.Id, country, y);
 
             if (withAdmin)
             {

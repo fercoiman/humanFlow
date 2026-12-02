@@ -1009,7 +1009,7 @@ else
     private async Task LoadNationalHolidays()
     {
         if (!await Authorize(Permissions.MasterDataManage)) return;
-        var added = await TenantSetup.SeedArgentineHolidaysAsync(DbContext, _tenantId, _holidayYear);
+        var added = await TenantSetup.SeedNationalHolidaysAsync(DbContext, _tenantId, "AR", _holidayYear);
         _holidayMessage = added == 0
             ? $"Los feriados nacionales de {_holidayYear} ya estaban cargados."
             : $"Se cargaron {added} día(s) de {_holidayYear}.";

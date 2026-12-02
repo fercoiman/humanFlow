@@ -453,23 +453,31 @@ public static class StartupInitializer
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Tenants de Argentina: carga los feriados nacionales del año en curso y del siguiente si no tienen ninguno.</summary>
+    /// <summary>
+    /// Carga los feriados nacionales (AR, UY) del año en curso y del siguiente para cada país que rige a alguien
+    /// del tenant (país del tenant, sedes, remotos), si ese país no tiene ningún feriado cargado en ese año.
+    /// </summary>
     private static async Task EnsureHolidaysAsync(ApplicationDbContext db, ILogger logger)
     {
         var year = DateTime.Today.Year;
-        var tenantIds = await db.Tenants
-            .Where(t => t.CountryCode == LeaveCompliance.Argentina && !t.IsDeleted)
-            .Select(t => t.Id)
-            .ToListAsync();
+        var tenantIds = await db.Tenants.Where(t => !t.IsDeleted).Select(t => t.Id).ToListAsync();
         foreach (var tenantId in tenantIds)
-            foreach (var y in new[] { year, year + 1 })
-            {
-                var from = new DateOnly(y, 1, 1);
-                var to   = new DateOnly(y, 12, 31);
-                if (await db.Holidays.AnyAsync(h => h.TenantId == tenantId && h.Date >= from && h.Date <= to)) continue;
-                var added = await TenantSetup.SeedArgentineHolidaysAsync(db, tenantId, y);
-                logger.LogInformation("HumanFlow: {Count} feriados de {Year} cargados para el tenant {TenantId}.", added, y, tenantId);
-            }
+        {
+            var countries = (await TenantSetup.JurisdictionCountriesAsync(db, tenantId))
+                .Select(c => c.ToUpperInvariant())
+                .Where(TenantSetup.SeedableCountries.Contains);
+            foreach (var country in countries)
+                foreach (var y in new[] { year, year + 1 })
+                {
+                    var from = new DateOnly(y, 1, 1);
+                    var to   = new DateOnly(y, 12, 31);
+                    if (await db.Holidays.AnyAsync(h => h.TenantId == tenantId && h.CountryCode == country
+                                                        && h.Date >= from && h.Date <= to)) continue;
+                    var added = await TenantSetup.SeedNationalHolidaysAsync(db, tenantId, country, y);
+                    logger.LogInformation("HumanFlow: {Count} feriados {Country} de {Year} cargados para el tenant {TenantId}.",
+                        added, country, y, tenantId);
+                }
+        }
     }
 
     private static async Task EnsureTenantAdminRolesAsync(ApplicationDbContext db, ILogger logger)

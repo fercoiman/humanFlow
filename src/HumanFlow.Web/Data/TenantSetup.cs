@@ -1,4 +1,5 @@
-﻿using HumanFlow.Domain.Labor;
+﻿using HumanFlow.Domain.Employees;
+using HumanFlow.Domain.Labor;
 using HumanFlow.Domain.Security;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,31 +30,59 @@ public static class TenantSetup
         return admin;
     }
 
+    /// <summary>Países con generador de feriados nacionales.</summary>
+    public static readonly IReadOnlySet<string> SeedableCountries = new HashSet<string> { "AR", "UY" };
+
     /// <summary>
-    /// Carga los feriados nacionales de Argentina del año sin duplicar fechas ya cargadas. Los feriados
-    /// quedan como no hábiles; los días no laborables, como hábiles (son optativos para el empleador).
+    /// Carga los feriados nacionales del país (AR o UY) para el año sin duplicar fechas ya cargadas de ese país
+    /// (a nivel nacional). Los feriados quedan como no hábiles; los días no laborables / feriados laborables,
+    /// como hábiles (son optativos para el empleador). Para otros países no carga nada.
     /// </summary>
-    public static async Task<int> SeedArgentineHolidaysAsync(ApplicationDbContext db, Guid tenantId, int year)
+    public static async Task<int> SeedNationalHolidaysAsync(ApplicationDbContext db, Guid tenantId, string countryCode, int year)
     {
+        IReadOnlyList<HolidayDefinition> definitions = countryCode switch
+        {
+            "AR" => ArgentinaHolidays.Generate(year),
+            "UY" => UruguayHolidays.Generate(year),
+            _ => []
+        };
+        if (definitions.Count == 0) return 0;
+
         var from = new DateOnly(year, 1, 1);
         var to   = new DateOnly(year, 12, 31);
         var existing = (await db.Holidays
-                .Where(h => h.TenantId == tenantId && !h.IsDeleted && h.Date >= from && h.Date <= to)
+                .Where(h => h.TenantId == tenantId && !h.IsDeleted && h.CountryCode == countryCode && h.StateName == null
+                            && h.Date >= from && h.Date <= to)
                 .Select(h => h.Date)
                 .ToListAsync())
             .ToHashSet();
 
         var added = 0;
-        foreach (var d in ArgentinaHolidays.Generate(year).Where(d => !existing.Contains(d.Date)))
+        foreach (var d in definitions.Where(d => !existing.Contains(d.Date)))
         {
             db.Holidays.Add(new Holiday
             {
-                TenantId = tenantId, Date = d.Date, Name = d.Name, Kind = d.Kind,
+                TenantId = tenantId, CountryCode = countryCode, Date = d.Date, Name = d.Name, Kind = d.Kind,
                 IsDayOff = d.Kind == HolidayKind.National
             });
             added++;
         }
         if (added > 0) await db.SaveChangesAsync();
         return added;
+    }
+
+    /// <summary>Países cuyos feriados pueden regir a alguien del tenant: país del tenant, sedes activas y remotos vigentes.</summary>
+    public static async Task<IReadOnlySet<string>> JurisdictionCountriesAsync(ApplicationDbContext db, Guid tenantId)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var tenantCountry = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
+        if (!string.IsNullOrWhiteSpace(tenantCountry)) result.Add(tenantCountry);
+        result.UnionWith(await db.WorkLocations
+            .Where(l => l.TenantId == tenantId && !l.IsDeleted && l.IsActive)
+            .Select(l => l.CountryCode).ToListAsync());
+        result.UnionWith((await db.EmployeeWorkplaces
+            .Where(w => w.TenantId == tenantId && !w.IsDeleted && w.EndDate == null && w.Mode == WorkMode.Remote && w.CountryCode != null)
+            .Select(w => w.CountryCode).ToListAsync())!);
+        return result;
     }
 }
