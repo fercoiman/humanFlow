@@ -1,4 +1,4 @@
-using HumanFlow.Domain.Employees;
+﻿using HumanFlow.Domain.Employees;
 using HumanFlow.Domain.Labor;
 using HumanFlow.Domain.Organization;
 using HumanFlow.Domain.Tenancy;
@@ -77,5 +77,36 @@ public sealed class HolidaySeedingTests
 
         var countries = await TenantSetup.JurisdictionCountriesAsync(db, tenant);
         Assert.Equal(new[] { "AR", "ES", "UY" }, countries.OrderBy(c => c));
+    }
+
+    [Fact]
+    public async Task copy_previous_year_copies_only_selected_country_and_skips_existing()
+    {
+        using var db = NewDb();
+        var tenant = await NewTenant(db);
+        db.Holidays.AddRange(
+            new Holiday { TenantId = tenant, CountryCode = "KN", Date = new(2026, 9, 19), Name = "Independence Day" },
+            new Holiday { TenantId = tenant, CountryCode = "KN", StateName = "Nevis", Date = new(2026, 8, 3), Name = "Culturama", Kind = HolidayKind.Local, IsDayOff = false },
+            new Holiday { TenantId = tenant, CountryCode = "KN", Date = new(2024, 2, 29), Name = "Bisiesto" },
+            new Holiday { TenantId = tenant, CountryCode = "UY", Date = new(2026, 7, 18), Name = "Jura" },
+            new Holiday { TenantId = tenant, CountryCode = "KN", Date = new(2027, 9, 19), Name = "Ya cargado" });
+        await db.SaveChangesAsync();
+
+        var copied = await TenantSetup.CopyPreviousYearAsync(db, tenant, "KN", 2027);
+
+        Assert.Equal(1, copied);
+        var c = Assert.Single(db.Holidays.Where(h => h.Date == new DateOnly(2027, 8, 3)));
+        Assert.Equal(("KN", "Nevis", HolidayKind.Local, false), (c.CountryCode, c.StateName, c.Kind, c.IsDayOff));
+        Assert.DoesNotContain(db.Holidays, h => h.CountryCode == "UY" && h.Date.Year == 2027);
+    }
+
+    [Fact]
+    public async Task copy_previous_year_skips_february_29()
+    {
+        using var db = NewDb();
+        var tenant = await NewTenant(db);
+        db.Holidays.Add(new Holiday { TenantId = tenant, CountryCode = "KN", Date = new(2024, 2, 29), Name = "Bisiesto" });
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await TenantSetup.CopyPreviousYearAsync(db, tenant, "KN", 2025));
     }
 }

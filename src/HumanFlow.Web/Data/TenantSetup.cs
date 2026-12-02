@@ -85,4 +85,35 @@ public static class TenantSetup
             .Select(w => w.CountryCode).ToListAsync())!);
         return result;
     }
+
+    /// <summary>
+    /// Copia al año indicado los feriados del país cargados el año anterior (misma fecha, nombre, tipo, provincia y
+    /// condición de no hábil), salteando los que ya existen y el 29/2. Los feriados móviles deben corregirse a mano.
+    /// </summary>
+    public static async Task<int> CopyPreviousYearAsync(ApplicationDbContext db, Guid tenantId, string countryCode, int year)
+    {
+        var all = await db.Holidays
+            .Where(h => h.TenantId == tenantId && !h.IsDeleted && h.CountryCode == countryCode
+                        && h.Date >= new DateOnly(year - 1, 1, 1) && h.Date <= new DateOnly(year, 12, 31))
+            .ToListAsync();
+        var existing = all.Where(h => h.Date.Year == year)
+                          .Select(h => (h.Date, State: h.StateName ?? ""))
+                          .ToHashSet();
+
+        var copied = 0;
+        foreach (var h in all.Where(h => h.Date.Year == year - 1))
+        {
+            if (h.Date.Month == 2 && h.Date.Day == 29) continue;
+            var date = new DateOnly(year, h.Date.Month, h.Date.Day);
+            if (!existing.Add((date, h.StateName ?? ""))) continue;
+            db.Holidays.Add(new Holiday
+            {
+                TenantId = tenantId, CountryCode = countryCode, StateName = h.StateName,
+                Date = date, Name = h.Name, Kind = h.Kind, IsDayOff = h.IsDayOff
+            });
+            copied++;
+        }
+        if (copied > 0) await db.SaveChangesAsync();
+        return copied;
+    }
 }

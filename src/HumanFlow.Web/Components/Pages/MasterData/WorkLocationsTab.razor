@@ -1,0 +1,285 @@
+@using HumanFlow.Domain.Employees
+@using HumanFlow.Domain.Geography
+@using HumanFlow.Domain.Organization
+@using HumanFlow.Domain.Security
+@using HumanFlow.Domain.Tenancy
+@using HumanFlow.Web.Data
+@using HumanFlow.Web.Security
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject CurrentUserService CurrentUser
+
+@* Sedes de la empresa: el lugar de trabajo de cada empleado define qué feriados le corresponden. *@
+
+@if (_error is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_error</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-muted small">@_locations.Count ubicación(es)</span>
+    @if (CanManage)
+    {
+        <button class="btn btn-sm btn-primary" @onclick="StartNew">+ Nueva ubicación</button>
+    }
+</div>
+<p class="text-muted small">
+    Las sedes de la empresa. El lugar de trabajo de cada empleado (una sede o remoto) define qué feriados le corresponden.
+    Una ubicación usada en algún legajo no se puede borrar: desactívela.
+</p>
+
+@if (_form is not null)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">@(_editId is null ? "Nueva ubicación" : "Editar ubicación")</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1" for="wl-name">Nombre *</label>
+                <input id="wl-name" class="form-control form-control-sm @(_errors.ContainsKey("Name") ? "is-invalid" : "")"
+                       @bind="_form.Name" @bind:event="oninput" placeholder="Ej. Montevideo – Casa central" />
+                @if (_errors.TryGetValue("Name", out var nameError)) { <div class="invalid-feedback d-block">@nameError</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1" for="wl-code">Código</label>
+                <input id="wl-code" class="form-control form-control-sm" @bind="_form.Code" maxlength="30" />
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1" for="wl-country">País *</label>
+                <select id="wl-country" class="form-select form-select-sm" value="@_form.CountryCode"
+                        @onchange="OnCountryChanged">
+                    @foreach (var c in TenantCountries.All)
+                    {
+                        <option value="@c.Code">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1" for="wl-state">Provincia/estado</label>
+                <input id="wl-state" class="form-control form-control-sm" @bind="_form.StateName" placeholder="Ej. Montevideo, Córdoba, Nevis" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label form-label-sm mb-1" for="wl-city">Ciudad</label>
+                <select id="wl-city" class="form-select form-select-sm" @bind="_form.CityId">
+                    <option value="">— Sin ciudad —</option>
+                    @foreach (var c in _cities.Where(c => c.Country?.IsoCode == _form.CountryCode))
+                    {
+                        <option value="@c.Id.ToString()">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-5">
+                <label class="form-label form-label-sm mb-1" for="wl-address">Dirección</label>
+                <input id="wl-address" class="form-control form-control-sm" @bind="_form.AddressStreet" maxlength="250" />
+            </div>
+            <div class="col-sm-3 d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="Save">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => { _form = null; _errors.Clear(); }">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_locations.Count == 0)
+{
+    <p class="text-muted small">No hay ubicaciones cargadas. Mientras tanto, todos los legajos usan el país de la empresa.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr><th>Nombre</th><th>País</th><th>Prov./Estado</th><th>Ciudad</th><th>Empleados</th><th>Estado</th><th style="width:220px"></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var l in _locations)
+            {
+                <tr>
+                    <td>@l.Name @if (!string.IsNullOrEmpty(l.Code)) { <span class="text-muted small">(@l.Code)</span> }</td>
+                    <td>@TenantCountries.NameOf(l.CountryCode)</td>
+                    <td>@(l.StateName ?? "—")</td>
+                    <td>@(l.CityId is { } cid ? _cities.FirstOrDefault(c => c.Id == cid)?.Name ?? "—" : "—")</td>
+                    <td>@_employees.GetValueOrDefault(l.Id)</td>
+                    <td>
+                        @if (l.IsActive) { <span class="badge bg-success-subtle text-success-emphasis">Activa</span> }
+                        else { <span class="badge bg-secondary-subtle text-secondary-emphasis">Inactiva</span> }
+                    </td>
+                    <td class="text-end">
+                        @if (CanManage)
+                        {
+                            <button class="btn btn-xs btn-outline-primary me-1" @onclick="() => StartEdit(l)">Editar</button>
+                            <button class="btn btn-xs btn-outline-secondary me-1" @onclick="() => ToggleActive(l.Id)">@(l.IsActive ? "Desactivar" : "Activar")</button>
+                            <button class="btn btn-xs btn-outline-danger" title="Borrar" @onclick="() => AskDelete(l.Id)">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (_deleteId is { } del)
+{
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Borrar la ubicación <strong>@_locations.FirstOrDefault(x => x.Id == del)?.Name</strong>?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => _deleteId = null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="Delete">Borrar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid TenantId { get; set; }
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public string? DefaultCountry { get; set; }
+
+    private List<WorkLocation> _locations = [];
+    private List<City> _cities = [];
+    private Dictionary<Guid, int> _employees = [];
+    private LocationForm? _form;
+    private Guid? _editId;
+    private Guid? _deleteId;
+    private string? _error;
+    private readonly Dictionary<string, string> _errors = [];
+
+    private sealed class LocationForm
+    {
+        public string Name { get; set; } = "";
+        public string? Code { get; set; }
+        public string CountryCode { get; set; } = "AR";
+        public string? StateName { get; set; }
+        public string? CityId { get; set; }
+        public string? AddressStreet { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        _locations = await DbContext.WorkLocations
+            .Where(l => l.TenantId == TenantId && !l.IsDeleted)
+            .OrderBy(l => l.Name).ToListAsync();
+        _cities = await DbContext.Cities.Include(c => c.Country)
+            .Where(c => c.TenantId == TenantId && !c.IsDeleted)
+            .OrderBy(c => c.Name).ToListAsync();
+        // Empleados con un período vigente en la sede
+        _employees = (await DbContext.EmployeeWorkplaces
+                .Where(w => w.TenantId == TenantId && !w.IsDeleted && w.EndDate == null && w.WorkLocationId != null)
+                .Select(w => new { LocationId = w.WorkLocationId!.Value, w.EmployeeId })
+                .ToListAsync())
+            .GroupBy(x => x.LocationId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.EmployeeId).Distinct().Count());
+    }
+
+    private void OnCountryChanged(ChangeEventArgs e)
+    {
+        if (_form is null) return;
+        _form.CountryCode = e.Value?.ToString() is { Length: > 0 } code ? code : DefaultCountryOrAr;
+        _form.CityId = null;
+    }
+
+    private string DefaultCountryOrAr => string.IsNullOrWhiteSpace(DefaultCountry) ? "AR" : DefaultCountry;
+
+    private void StartNew()
+    {
+        _editId = null;
+        _errors.Clear();
+        _form = new LocationForm { CountryCode = DefaultCountryOrAr };
+    }
+
+    private void StartEdit(WorkLocation l)
+    {
+        _editId = l.Id;
+        _errors.Clear();
+        _form = new LocationForm
+        {
+            Name = l.Name, Code = l.Code, CountryCode = l.CountryCode, StateName = l.StateName,
+            CityId = l.CityId?.ToString(), AddressStreet = l.AddressStreet
+        };
+    }
+
+    private async Task<bool> Authorize()
+    {
+        _error = await CurrentUser.CanAsync(Permissions.MasterDataManage) ? null : "No tiene permisos para realizar esta acción.";
+        return _error is null;
+    }
+
+    private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+
+    private async Task Save()
+    {
+        if (_form is null || !await Authorize()) return;
+        _errors.Clear();
+        var name = _form.Name.Trim();
+        if (name.Length == 0) _errors["Name"] = "El nombre es obligatorio.";
+        else if (await DbContext.WorkLocations.AnyAsync(l => l.TenantId == TenantId && !l.IsDeleted && l.Id != _editId && l.Name == name))
+            _errors["Name"] = "Ya existe una ubicación con ese nombre.";
+        if (_errors.Count > 0) return;
+
+        var location = _editId is { } id
+            ? await DbContext.WorkLocations.FirstOrDefaultAsync(l => l.Id == id && l.TenantId == TenantId && !l.IsDeleted)
+            : null;
+        if (_editId is not null && location is null) { _form = null; await Load(); return; }
+        if (location is null)
+        {
+            location = new WorkLocation { TenantId = TenantId, Name = name, CountryCode = _form.CountryCode };
+            DbContext.WorkLocations.Add(location);
+        }
+        else location.UpdatedAt = DateTimeOffset.UtcNow;
+
+        location.Name = name;
+        location.Code = Clean(_form.Code);
+        location.CountryCode = _form.CountryCode;
+        location.StateName = Clean(_form.StateName);
+        location.CityId = Guid.TryParse(_form.CityId, out var cityId) ? cityId : null;
+        location.AddressStreet = Clean(_form.AddressStreet);
+        await DbContext.SaveChangesAsync();
+        _form = null;
+        await Load();
+    }
+
+    private async Task ToggleActive(Guid id)
+    {
+        if (!await Authorize()) return;
+        var l = await DbContext.WorkLocations.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == TenantId && !x.IsDeleted);
+        if (l is null) return;
+        l.IsActive = !l.IsActive;
+        l.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await Load();
+    }
+
+    private async Task AskDelete(Guid id)
+    {
+        if (!await Authorize()) return;
+        var used = await DbContext.EmployeeWorkplaces
+            .Where(w => w.TenantId == TenantId && !w.IsDeleted && (w.WorkLocationId == id || w.HolidayLocationId == id))
+            .Select(w => w.EmployeeId).Distinct().CountAsync();
+        if (used > 0)
+        {
+            _error = $"Está usada en el historial de {used} legajo(s): desactívela.";
+            return;
+        }
+        _deleteId = id;
+    }
+
+    private async Task Delete()
+    {
+        var id = _deleteId;
+        _deleteId = null;
+        if (id is null || !await Authorize()) return;
+        var l = await DbContext.WorkLocations.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == TenantId && !x.IsDeleted);
+        if (l is null) return;
+        if (await DbContext.EmployeeWorkplaces.AnyAsync(w => w.TenantId == TenantId && !w.IsDeleted
+                                                             && (w.WorkLocationId == id || w.HolidayLocationId == id)))
+        {
+            _error = "Está usada en el historial de algún legajo: desactívela.";
+            return;
+        }
+        l.IsDeleted = true;
+        l.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await Load();
+    }
+}

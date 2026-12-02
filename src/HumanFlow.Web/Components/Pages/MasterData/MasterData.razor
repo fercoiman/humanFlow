@@ -4,6 +4,7 @@
 @using HumanFlow.Web.Security
 @inject CurrentUserService CurrentUser
 @rendermode InteractiveServer
+@using HumanFlow.Domain.Employees.Import
 @using HumanFlow.Domain.Geography
 @using HumanFlow.Domain.Labor
 @using HumanFlow.Domain.Organization
@@ -48,6 +49,11 @@
     <li class="nav-item">
         <button type="button" class="nav-link @TabClass("localities")" @onclick='()=>SetTab("localities")'>
             Localidades
+        </button>
+    </li>
+    <li class="nav-item">
+        <button type="button" class="nav-link @TabClass("locations")" @onclick='()=>SetTab("locations")'>
+            Ubicaciones
         </button>
     </li>
     <li class="nav-item">
@@ -477,10 +483,24 @@ else
     }
 
     @* ── Feriados ──────────────────────────────────────────────── *@
+    @if (_tab == "locations")
+    {
+        <WorkLocationsTab TenantId="_tenantId" CanManage="Can(Permissions.MasterDataManage)" DefaultCountry="@_tenantCountry" />
+    }
+
     @if (_tab == "holidays")
     {
         <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <select class="form-select form-select-sm" style="width:auto" aria-label="País" value="@_holidayCountry"
+                        @onchange="e => ChangeHolidayCountry(e.Value?.ToString())">
+                    @foreach (var c in TenantCountries.All)
+                    {
+                        <option value="@c.Code">@c.Name</option>
+                    }
+                </select>
+                <input class="form-control form-control-sm" style="width:11rem" placeholder="Provincia/estado (todas)" aria-label="Provincia o estado"
+                       value="@_holidayState" @onchange="e => ChangeHolidayState(e.Value?.ToString())" />
                 <button class="btn btn-sm btn-outline-secondary" title="Año anterior" @onclick="() => ChangeHolidayYear(-1)">‹</button>
                 <strong>@_holidayYear</strong>
                 <button class="btn btn-sm btn-outline-secondary" title="Año siguiente" @onclick="() => ChangeHolidayYear(1)">›</button>
@@ -489,21 +509,24 @@ else
             @if (Can(Permissions.MasterDataManage))
             {
                 <div class="d-flex gap-2">
-                    @if (LeaveCompliance.AppliesArgentineLaw(_tenantCountry))
+                    @if (TenantSetup.SeedableCountries.Contains(_holidayCountry))
                     {
                         <button class="btn btn-sm btn-outline-primary" @onclick="LoadNationalHolidays">Cargar feriados nacionales @_holidayYear</button>
                     }
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="CopyPreviousYear"
+                            title="Copia los días de @(_holidayYear - 1) de este país a @_holidayYear">Copiar año anterior</button>
                     <button class="btn btn-sm btn-primary"
-                            @onclick="() => { _showAddHoliday = true; _newHoliday = new() { Date = new DateOnly(_holidayYear, 1, 1) }; _errors.Clear(); }">
+                            @onclick="() => { _showAddHoliday = true; _newHoliday = new() { Date = new DateOnly(_holidayYear, 1, 1), StateName = _holidayState }; _errors.Clear(); }">
                         + Nuevo día
                     </button>
                 </div>
             }
         </div>
         <p class="text-muted small">
-            Los días marcados como <strong>no hábiles</strong> se descuentan en los cálculos de la Ley de Contrato de Trabajo
-            (vacaciones y licencias especiales). Los días no laborables son optativos para el empleador privado:
-            márquelos como no hábiles si la empresa no trabaja.
+            Cada día aplica a los empleados cuyo lugar de trabajo está en ese país (y en esa provincia/estado, si se indica).
+            Los marcados como <strong>no hábiles</strong> se descuentan de los días hábiles de las licencias y, en Argentina,
+            en los cálculos de la Ley de Contrato de Trabajo. Los días no laborables y feriados laborables son optativos para
+            el empleador privado: márquelos como no hábiles si la empresa no trabaja.
         </p>
         @if (_holidayMessage is not null)
         {
@@ -520,13 +543,17 @@ else
                         <input type="date" class="form-control form-control-sm @ErrClass("HolidayDate")" @bind="_newHoliday.Date" />
                         @if (HasError("HolidayDate")) { <div class="invalid-feedback d-block">@_errors["HolidayDate"]</div> }
                     </div>
-                    <div class="col-sm-4">
+                    <div class="col-sm-3">
                         <label class="form-label form-label-sm mb-1">Nombre *</label>
                         <input class="form-control form-control-sm @ErrClass("HolidayName")" @bind="_newHoliday.Name" @bind:event="oninput"
                                placeholder="Ej. Día del Empleado de Comercio" />
                         @if (HasError("HolidayName")) { <div class="invalid-feedback d-block">@_errors["HolidayName"]</div> }
                     </div>
-                    <div class="col-sm-3">
+                    <div class="col-sm-2">
+                        <label class="form-label form-label-sm mb-1">Provincia/estado</label>
+                        <input class="form-control form-control-sm" @bind="_newHoliday.StateName" placeholder="Todo el país" />
+                    </div>
+                    <div class="col-sm-2">
                         <label class="form-label form-label-sm mb-1">Tipo</label>
                         <select class="form-select form-select-sm" @bind="_newHoliday.Kind">
                             @foreach (var k in Enum.GetValues<HolidayKind>())
@@ -551,7 +578,7 @@ else
 
         @if (_holidays.Count == 0)
         {
-            <p class="text-muted small">No hay días cargados para @_holidayYear.</p>
+            <p class="text-muted small">No hay días cargados para @TenantCountries.NameOf(_holidayCountry) en @_holidayYear.</p>
         }
         else
         {
@@ -561,6 +588,7 @@ else
                         <th>Fecha</th>
                         <th>Día</th>
                         <th>Nombre</th>
+                        <th>Provincia/estado</th>
                         <th>Tipo</th>
                         <th>No hábil</th>
                         <th style="width:60px"></th>
@@ -573,6 +601,7 @@ else
                             <td>@h.Date.ToString("dd/MM/yyyy")</td>
                             <td class="text-muted">@h.Date.ToString("dddd", EsAr)</td>
                             <td>@h.Name</td>
+                            <td class="text-muted small">@(h.StateName ?? "Todo el país")</td>
                             <td><span class="text-muted small">@HolidayKindLabel(h.Kind)</span></td>
                             <td>
                                 @if (Can(Permissions.MasterDataManage))
@@ -923,6 +952,9 @@ else
     private string?       _tenantCountry;
     private int           _holidayYear = DateTime.Today.Year;
     private List<Holiday> _holidays    = [];
+    private string        _holidayCountry = "AR";
+    private bool          _holidayCountryChosen;
+    private string?       _holidayState;
     private bool          _showAddHoliday;
     private HolidayForm   _newHoliday  = new();
     private Guid?         _deleteHolidayId;
@@ -985,6 +1017,11 @@ else
         await LoadCities();
         await LoadLocalities();
         _tenantCountry = await DbContext.Tenants.Where(t => t.Id == _tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
+        if (!_holidayCountryChosen)
+        {
+            _holidayCountry = string.IsNullOrWhiteSpace(_tenantCountry) ? "AR" : _tenantCountry;
+            _holidayCountryChosen = true;
+        }
         await LoadHolidays();
         await LoadConvention();
     }
@@ -993,9 +1030,39 @@ else
     {
         var from = new DateOnly(_holidayYear, 1, 1);
         var to   = new DateOnly(_holidayYear, 12, 31);
-        _holidays = await DbContext.Holidays
-            .Where(x => x.TenantId == _tenantId && !x.IsDeleted && x.Date >= from && x.Date <= to)
+        var list = await DbContext.Holidays
+            .Where(x => x.TenantId == _tenantId && !x.IsDeleted && x.CountryCode == _holidayCountry && x.Date >= from && x.Date <= to)
             .OrderBy(x => x.Date).ToListAsync();
+        // Con provincia elegida: los nacionales y los de esa provincia
+        var state = EmployeeImport.Normalize(_holidayState);
+        _holidays = state == "" ? list
+            : list.Where(h => h.StateName is null || EmployeeImport.Normalize(h.StateName) == state).ToList();
+    }
+
+    private async Task ChangeHolidayCountry(string? code)
+    {
+        _holidayCountry = string.IsNullOrWhiteSpace(code) ? "AR" : code;
+        _holidayState = null;
+        _holidayMessage = null;
+        _showAddHoliday = false;
+        await LoadHolidays();
+    }
+
+    private async Task ChangeHolidayState(string? state)
+    {
+        _holidayState = string.IsNullOrWhiteSpace(state) ? null : state.Trim();
+        _holidayMessage = null;
+        await LoadHolidays();
+    }
+
+    private async Task CopyPreviousYear()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var copied = await TenantSetup.CopyPreviousYearAsync(DbContext, _tenantId, _holidayCountry, _holidayYear);
+        _holidayMessage = copied == 0
+            ? $"No hay días de {_holidayYear - 1} para copiar (o ya estaban cargados en {_holidayYear})."
+            : $"Se copiaron {copied} feriados. Revise los que cambian de fecha cada año.";
+        await LoadHolidays();
     }
 
     private async Task ChangeHolidayYear(int delta)
@@ -1009,11 +1076,11 @@ else
     private async Task LoadNationalHolidays()
     {
         if (!await Authorize(Permissions.MasterDataManage)) return;
-        var added = await TenantSetup.SeedNationalHolidaysAsync(DbContext, _tenantId, "AR", _holidayYear);
+        var added = await TenantSetup.SeedNationalHolidaysAsync(DbContext, _tenantId, _holidayCountry, _holidayYear);
         _holidayMessage = added == 0
             ? $"Los feriados nacionales de {_holidayYear} ya estaban cargados."
             : $"Se cargaron {added} día(s) de {_holidayYear}.";
-        if (!ArgentinaHolidays.HasPublishedBridges(_holidayYear))
+        if (_holidayCountry == "AR" && !ArgentinaHolidays.HasPublishedBridges(_holidayYear))
             _holidayMessage += " Los días no laborables con fines turísticos de ese año todavía no están publicados: agréguelos cuando se conozcan.";
         await LoadHolidays();
     }
@@ -1024,13 +1091,18 @@ else
         if (!await Authorize(Permissions.MasterDataManage)) return;
         if (string.IsNullOrWhiteSpace(_newHoliday.Name)) _errors["HolidayName"] = "El nombre es obligatorio.";
         if (_newHoliday.Date == default) _errors["HolidayDate"] = "La fecha es obligatoria.";
-        else if (await DbContext.Holidays.AnyAsync(x => x.TenantId == _tenantId && !x.IsDeleted && x.Date == _newHoliday.Date))
-            _errors["HolidayDate"] = "Ya hay un día cargado en esa fecha.";
+        var newState = string.IsNullOrWhiteSpace(_newHoliday.StateName) ? null : _newHoliday.StateName.Trim();
+        if (_newHoliday.Date != default
+            && await DbContext.Holidays.AnyAsync(x => x.TenantId == _tenantId && !x.IsDeleted && x.CountryCode == _holidayCountry
+                                                      && x.StateName == newState && x.Date == _newHoliday.Date))
+            _errors["HolidayDate"] = "Ya hay un día cargado en esa fecha para ese país y provincia.";
         if (_errors.Count > 0) return;
 
         DbContext.Holidays.Add(new Holiday
         {
-            TenantId = _tenantId,
+            TenantId    = _tenantId,
+            CountryCode = _holidayCountry,
+            StateName   = newState,
             Date     = _newHoliday.Date,
             Name     = _newHoliday.Name.Trim(),
             Kind     = _newHoliday.Kind,
@@ -1141,10 +1213,11 @@ else
         public decimal? SeveranceCap { get; set; }
     }
 
-    private static string HolidayKindLabel(HolidayKind k) => k switch
+    // En Uruguay los días optativos se llaman "feriados laborables" (Ley 16.805)
+    private string HolidayKindLabel(HolidayKind k) => k switch
     {
         HolidayKind.National      => "Feriado nacional",
-        HolidayKind.NonWorkingDay => "Día no laborable",
+        HolidayKind.NonWorkingDay => _holidayCountry == "UY" ? "Feriado laborable" : "Día no laborable",
         HolidayKind.Local         => "Feriado provincial / municipal",
         HolidayKind.Company       => "Día de la empresa / convenio",
         _                         => k.ToString()
@@ -1156,6 +1229,7 @@ else
         public string      Name     { get; set; } = "";
         public HolidayKind Kind     { get; set; } = HolidayKind.Company;
         public bool        IsDayOff { get; set; } = true;
+        public string?     StateName { get; set; }
     }
 
     private async Task LoadOrgUnits()

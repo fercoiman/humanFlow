@@ -60,7 +60,7 @@
                         <option value="@c.Code">@c.Name</option>
                     }
                 </select>
-                <div class="text-muted small">Define la legislación laboral (Argentina: LCT 20.744).</div>
+                <div class="text-muted small">País por defecto: se usa para legajos sin lugar de trabajo asignado (feriados y legislación laboral; Argentina: LCT 20.744).</div>
             </div>
             <div class="col-sm-4">
                 <label class="form-label form-label-sm mb-1">Almacenamiento</label>
@@ -136,7 +136,8 @@ else
                             <td><span class="hf-table-code">@tenant.Slug</span></td>
                             <td><input class="form-control form-control-sm" @bind="_edit.PrimaryDomain" @bind:event="oninput" /></td>
                             <td>
-                                <select class="form-select form-select-sm" @bind="_edit.CountryCode">
+                                <select class="form-select form-select-sm" @bind="_edit.CountryCode"
+                                        title="País por defecto: se usa para legajos sin lugar de trabajo asignado.">
                                     @foreach (var c in TenantCountries.All)
                                     {
                                         <option value="@c.Code">@c.Name</option>
