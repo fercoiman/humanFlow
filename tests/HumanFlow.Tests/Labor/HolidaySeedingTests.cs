@@ -109,4 +109,31 @@ public sealed class HolidaySeedingTests
         await db.SaveChangesAsync();
         Assert.Equal(0, await TenantSetup.CopyPreviousYearAsync(db, tenant, "KN", 2025));
     }
+
+    [Fact]
+    public async Task copy_previous_year_refuses_countries_with_generator()
+    {
+        using var db = NewDb();
+        var tenant = await NewTenant(db);
+        await TenantSetup.SeedNationalHolidaysAsync(db, tenant, "AR", 2026);
+        Assert.Equal(0, await TenantSetup.CopyPreviousYearAsync(db, tenant, "AR", 2027));
+        Assert.DoesNotContain(db.Holidays, h => h.Date.Year == 2027);
+    }
+
+    [Fact]
+    public async Task jurisdiction_countries_include_inactive_locations_still_in_use()
+    {
+        using var db = NewDb();
+        var tenant = await NewTenant(db, "AR");
+        var closed = new WorkLocation { TenantId = tenant, Name = "Montevideo", CountryCode = "UY", IsActive = false };
+        var remoteSource = new WorkLocation { TenantId = tenant, Name = "Santiago", CountryCode = "CL", IsActive = false };
+        db.WorkLocations.AddRange(closed, remoteSource);
+        db.EmployeeWorkplaces.Add(new EmployeeWorkplace { TenantId = tenant, EmployeeId = Guid.NewGuid(), StartDate = new(2026, 1, 1), WorkLocationId = closed.Id });
+        db.EmployeeWorkplaces.Add(new EmployeeWorkplace { TenantId = tenant, EmployeeId = Guid.NewGuid(), StartDate = new(2026, 1, 1), Mode = WorkMode.Remote, CountryCode = "ES",
+                                                          HolidaySource = HolidaySource.Location, HolidayLocationId = remoteSource.Id });
+        await db.SaveChangesAsync();
+
+        var countries = await TenantSetup.JurisdictionCountriesAsync(db, tenant);
+        Assert.Equal(new[] { "AR", "CL", "ES", "UY" }, countries.OrderBy(c => c));
+    }
 }

@@ -158,4 +158,27 @@ public sealed class WorkplaceServiceTests
         var wp = new EmployeeWorkplace { Mode = WorkMode.Remote, CountryCode = "PA" };
         Assert.Equal("Remoto · Panamá", WorkplaceService.Describe(wp, new Dictionary<Guid, WorkLocation>()));
     }
+
+    [Fact]
+    public async Task current_by_employee_uses_period_in_force_today_not_future_one()
+    {
+        var c = await Setup();
+        await WorkplaceService.ChangeAsync(c.Db, c.Tenant, c.Employee, OnSite(c.Montevideo, D(2024, 1, 15)), null);
+        await WorkplaceService.ChangeAsync(c.Db, c.Tenant, c.Employee, OnSite(c.BuenosAires, D(2027, 1, 4)), null);
+
+        var current = await WorkplaceService.CurrentByEmployeeAsync(c.Db, c.Tenant, D(2026, 12, 1));
+        Assert.Equal(c.Montevideo.Id, current[c.Employee].WorkLocationId);
+        current = await WorkplaceService.CurrentByEmployeeAsync(c.Db, c.Tenant, D(2027, 1, 4));
+        Assert.Equal(c.BuenosAires.Id, current[c.Employee].WorkLocationId);
+    }
+
+    [Fact]
+    public async Task current_by_employee_skips_deleted_employees()
+    {
+        var c = await Setup();
+        await WorkplaceService.ChangeAsync(c.Db, c.Tenant, c.Employee, OnSite(c.Montevideo, D(2024, 1, 15)), null);
+        c.Db.Employees.Single(e => e.Id == c.Employee).IsDeleted = true;
+        await c.Db.SaveChangesAsync();
+        Assert.Empty(await WorkplaceService.CurrentByEmployeeAsync(c.Db, c.Tenant, D(2026, 12, 1)));
+    }
 }

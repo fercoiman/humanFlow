@@ -513,8 +513,11 @@ else
                     {
                         <button class="btn btn-sm btn-outline-primary" @onclick="LoadNationalHolidays">Cargar feriados nacionales @_holidayYear</button>
                     }
-                    <button class="btn btn-sm btn-outline-secondary" @onclick="CopyPreviousYear"
-                            title="Copia los días de @(_holidayYear - 1) de este país a @_holidayYear">Copiar año anterior</button>
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="CopyPreviousYear"
+                                title="Copia los días de @(_holidayYear - 1) de este país a @_holidayYear">Copiar año anterior</button>
+                    }
                     <button class="btn btn-sm btn-primary"
                             @onclick="() => { _showAddHoliday = true; _newHoliday = new() { Date = new DateOnly(_holidayYear, 1, 1), StateName = _holidayState }; _errors.Clear(); }">
                         + Nuevo día

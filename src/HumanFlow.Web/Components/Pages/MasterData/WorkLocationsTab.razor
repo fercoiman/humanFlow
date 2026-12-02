@@ -163,13 +163,11 @@ else
         _cities = await DbContext.Cities.Include(c => c.Country)
             .Where(c => c.TenantId == TenantId && !c.IsDeleted)
             .OrderBy(c => c.Name).ToListAsync();
-        // Empleados con un período vigente en la sede
-        _employees = (await DbContext.EmployeeWorkplaces
-                .Where(w => w.TenantId == TenantId && !w.IsDeleted && w.EndDate == null && w.WorkLocationId != null)
-                .Select(w => new { LocationId = w.WorkLocationId!.Value, w.EmployeeId })
-                .ToListAsync())
-            .GroupBy(x => x.LocationId)
-            .ToDictionary(g => g.Key, g => g.Select(x => x.EmployeeId).Distinct().Count());
+        // Empleados (no borrados) con el lugar vigente hoy en la sede
+        _employees = (await WorkplaceService.CurrentByEmployeeAsync(DbContext, TenantId, DateOnly.FromDateTime(DateTime.Today)))
+            .Values.Where(w => w.WorkLocationId is not null)
+            .GroupBy(w => w.WorkLocationId!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
     }
 
     private void OnCountryChanged(ChangeEventArgs e)

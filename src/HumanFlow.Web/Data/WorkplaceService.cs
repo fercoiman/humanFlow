@@ -121,6 +121,17 @@ public static class WorkplaceService
         return null;
     }
 
+    /// <summary>Lugar vigente en la fecha de cada legajo no borrado (un período con inicio futuro todavía no rige).</summary>
+    public static async Task<Dictionary<Guid, EmployeeWorkplace>> CurrentByEmployeeAsync(ApplicationDbContext db, Guid tenantId, DateOnly date)
+    {
+        var periods = await db.EmployeeWorkplaces
+            .Where(w => w.TenantId == tenantId && !w.IsDeleted && w.StartDate <= date && (w.EndDate == null || w.EndDate >= date)
+                        && db.Employees.Any(e => e.Id == w.EmployeeId && !e.IsDeleted))
+            .ToListAsync();
+        return periods.GroupBy(w => w.EmployeeId)
+                      .ToDictionary(g => g.Key, g => g.OrderByDescending(w => w.StartDate).First());
+    }
+
     /// <summary>"Montevideo – Casa central" o "Remoto · España (Madrid) · feriados de Montevideo – Casa central".</summary>
     public static string Describe(EmployeeWorkplace wp, IReadOnlyDictionary<Guid, WorkLocation> locations)
     {

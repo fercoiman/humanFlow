@@ -308,7 +308,7 @@ else
     private List<City> _cities = [];
     private List<Locality> _localities = [];
     private NewEmployeeForm _nf = new();
-    // Lugar de trabajo: sedes del tenant (incluidas inactivas) y período vigente por empleado
+    // Lugar de trabajo: sedes del tenant (incluidas inactivas) y período vigente hoy por empleado
     private const string RemoteOption = "remote";
     private const string UnassignedOption = "none";
     private List<WorkLocation> _locations = [];
@@ -353,11 +353,7 @@ else
             .OrderBy(l => l.Name)
             .ToListAsync();
         _locationsById = _locations.ToDictionary(l => l.Id);
-        _workplaces = (await DbContext.EmployeeWorkplaces
-                .Where(w => w.TenantId == tid && !w.IsDeleted && w.EndDate == null)
-                .ToListAsync())
-            .GroupBy(w => w.EmployeeId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(w => w.StartDate).First());
+        _workplaces = await WorkplaceService.CurrentByEmployeeAsync(DbContext, tid, DateOnly.FromDateTime(DateTime.Today));
         if (_showForm is false) _nf = NewForm();
 
         _loading = false;

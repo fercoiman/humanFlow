@@ -77,8 +77,11 @@ public static class TenantSetup
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tenantCountry = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
         if (!string.IsNullOrWhiteSpace(tenantCountry)) result.Add(tenantCountry);
+        // Sedes activas y sedes (aun inactivas) que rigen a alguien hoy: en la sede o como fuente de feriados de un remoto
+        var openPeriods = db.EmployeeWorkplaces.Where(w => w.TenantId == tenantId && !w.IsDeleted && w.EndDate == null);
         result.UnionWith(await db.WorkLocations
-            .Where(l => l.TenantId == tenantId && !l.IsDeleted && l.IsActive)
+            .Where(l => l.TenantId == tenantId && !l.IsDeleted
+                        && (l.IsActive || openPeriods.Any(w => w.WorkLocationId == l.Id || w.HolidayLocationId == l.Id)))
             .Select(l => l.CountryCode).ToListAsync());
         result.UnionWith((await db.EmployeeWorkplaces
             .Where(w => w.TenantId == tenantId && !w.IsDeleted && w.EndDate == null && w.Mode == WorkMode.Remote && w.CountryCode != null)
@@ -92,6 +95,8 @@ public static class TenantSetup
     /// </summary>
     public static async Task<int> CopyPreviousYearAsync(ApplicationDbContext db, Guid tenantId, string countryCode, int year)
     {
+        // Países con generador: los feriados móviles se cargan con "Cargar feriados nacionales", no copiando fechas
+        if (SeedableCountries.Contains(countryCode)) return 0;
         var all = await db.Holidays
             .Where(h => h.TenantId == tenantId && !h.IsDeleted && h.CountryCode == countryCode
                         && h.Date >= new DateOnly(year - 1, 1, 1) && h.Date <= new DateOnly(year, 12, 31))
