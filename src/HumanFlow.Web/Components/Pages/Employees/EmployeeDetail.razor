@@ -1602,11 +1602,13 @@ else
     private LeaveEditForm _lef = new();
     private string? _leaveEditError;
     private Guid? _annulLeaveId;
-    // Legislación laboral del país del tenant (Argentina: LCT 20.744)
-    private string? _tenantCountry;
+    // Legislación laboral y feriados según el lugar de trabajo del empleado en cada fecha
+    // (sin lugar asignado: país del tenant). Argentina: LCT 20.744.
+    private EmployeeCalendar? _calendar;
     private IReadOnlySet<DateOnly> _nonWorkingDays = ArgentinaLct.NoHolidays;
     private ConventionTerms _terms = ConventionTerms.Law;
-    private bool _appliesLct => LeaveCompliance.AppliesArgentineLaw(_tenantCountry);
+    private string? LawCountryAt(DateOnly date) => _calendar?.LawCountryAt(date);
+    private bool _appliesLct => LeaveCompliance.AppliesArgentineLaw(LawCountryAt(DateOnly.FromDateTime(DateTime.Today)));
     private IReadOnlyList<string> _leaveWarnings = [];
     private string? _leaveOverrideReason;
     private IReadOnlyList<string> _editWarnings = [];
@@ -1625,14 +1627,11 @@ else
         var tenantId = await CurrentUser.GetTenantIdAsync();
         await LeaveScheduler.ApplyDueAsync(DbContext, Id);
         _employee = await DbContext.Employees.FirstOrDefaultAsync(e => e.Id == Id && e.TenantId == tenantId && !e.IsDeleted);
-        _tenantCountry = await DbContext.Tenants.Where(t => t.Id == tenantId).Select(t => t.CountryCode).FirstOrDefaultAsync();
         _terms = (await DbContext.TenantLaborSettings.FirstOrDefaultAsync(s => s.TenantId == tenantId && !s.IsDeleted))?.ToTerms()
                  ?? ConventionTerms.Law;
-        _nonWorkingDays = (await DbContext.Holidays
-                .Where(h => h.TenantId == tenantId && h.IsDayOff && !h.IsDeleted)
-                .Select(h => h.Date)
-                .ToListAsync())
-            .ToHashSet();
+        _calendar = await WorkplaceCalendar.LoadAsync(DbContext, tenantId, Id);
+        // Todos los feriados cargados, cada uno resuelto según el lugar vigente en su fecha
+        _nonWorkingDays = _calendar.NonWorkingDays(DateOnly.MinValue, DateOnly.MaxValue);
 
         if (_employee is not null)
         {
@@ -2483,7 +2482,7 @@ else
 
     // ── Ley de Contrato de Trabajo (tenant de Argentina) ──
     private IReadOnlyList<string> LctWarnings(ILeaveFields f, bool isNew, Guid? excludeId, DateOnly? returnDate)
-        => LeaveCompliance.Warnings(_tenantCountry, new LeaveContext
+        => LeaveCompliance.Warnings(LawCountryAt(f.StartDate), new LeaveContext
         {
             Type                = f.Type,
             Start               = f.StartDate,
@@ -2507,7 +2506,7 @@ else
                   .Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear))
                   .ToList();
 
-    private TerminationAssessment AssessTermination() => TerminationCompliance.Assess(_tenantCountry, TerminationCtx());
+    private TerminationAssessment AssessTermination() => TerminationCompliance.Assess(LawCountryAt(_tf.ExitDate), TerminationCtx());
 
     private SeveranceEstimate EstimateSeverance() => ArgentinaSeverance.Calculate(new SeveranceInput
     {
@@ -2683,13 +2682,16 @@ else
     private static string LeaveSummary(LeaveType type, DateOnly start, DateOnly? ret)
         => $"{LeaveTypeLabel(type)} desde {start:dd/MM/yyyy}" + (ret is DateOnly r ? $" hasta {r:dd/MM/yyyy}" : " (en curso)");
 
-    private static string LeaveDays(EmployeeLeave l)
+    /// <summary>Días corridos y hábiles (sin sábados, domingos ni feriados del lugar del empleado). La reincorporación es el primer día fuera de la licencia.</summary>
+    private string LeaveDays(EmployeeLeave l)
     {
+        string Both(DateOnly returnDay)
+            => $"{returnDay.DayNumber - l.StartDate.DayNumber} días corridos · {ArgentinaLct.CountWorkingDays(l.StartDate, returnDay, _nonWorkingDays)} días hábiles";
         if (LeaveStateOf(l) == LeaveState.Scheduled)
-            return l.ExpectedReturnDate is DateOnly exp ? $"{exp.DayNumber - l.StartDate.DayNumber} (previstos)" : "—";
-        var end = l.ReturnDate ?? DateOnly.FromDateTime(DateTime.Today);
-        var days = end.DayNumber - l.StartDate.DayNumber;
-        return l.ReturnDate is null ? $"{days} (en curso)" : days.ToString();
+            return l.ExpectedReturnDate is DateOnly exp ? $"{Both(exp)} (previstos)" : "—";
+        if (l.ReturnDate is DateOnly ret) return Both(ret);
+        var days = DateOnly.FromDateTime(DateTime.Today).DayNumber - l.StartDate.DayNumber;
+        return $"{days} (en curso)";
     }
 
     private static string LeaveTypeLabel(LeaveType t) => t switch
