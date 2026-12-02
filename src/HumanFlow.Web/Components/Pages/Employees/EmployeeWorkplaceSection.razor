@@ -52,12 +52,13 @@
         {
             <div class="hf-timeline-item">
                 <div class="hf-timeline-marker">
-                    <div class="hf-timeline-dot @(p.EndDate is null ? "current" : "")"></div>
+                    <div class="hf-timeline-dot @(p.Id == current?.Id ? "current" : "")"></div>
                 </div>
                 <div class="hf-timeline-body">
                     <div class="hf-timeline-title">
                         @WorkplaceService.Describe(p, Calendar.Locations)
-                        @if (p.EndDate is null) { <span class="hf-badge hf-badge-success" style="margin-left:.5rem;font-size:.625rem">Actual</span> }
+                        @if (p.StartDate > today) { <span class="hf-badge hf-badge-neutral" style="margin-left:.5rem;font-size:.625rem">Próximo</span> }
+                        else if (p.Id == current?.Id) { <span class="hf-badge hf-badge-success" style="margin-left:.5rem;font-size:.625rem">Actual</span> }
                     </div>
                     <div class="hf-timeline-dates">
                         @p.StartDate.ToString("dd/MM/yyyy") — @(p.EndDate?.ToString("dd/MM/yyyy") ?? "Presente")
