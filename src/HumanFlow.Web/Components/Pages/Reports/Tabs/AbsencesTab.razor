@@ -1,0 +1,85 @@
+@using HumanFlow.Domain.Employees
+@using HumanFlow.Web.Components.Pages.Employees
+@* Quién está de licencia en un período (por defecto hoy) *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-abs-from">Desde</label>
+                <input id="rp-abs-from" type="date" class="form-control form-control-sm" @bind="_from" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-abs-to">Hasta</label>
+                <input id="rp-abs-to" type="date" class="form-control form-control-sm" @bind="_to" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-abs-type">Tipo</label>
+                <select id="rp-abs-type" class="form-select form-select-sm" @bind="_type">
+                    <option value="">Todos</option>
+                    @foreach (var t in Enum.GetValues<LeaveType>()) { <option value="@t.ToString()">@LeaveText.TypeName(t)</option> }
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+@{ var rows = Rows; }
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Ausentes</div><div class="hf-kpi-value">@rows.Select(r => r.EmployeeId).Distinct().Count()</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">De vacaciones</div><div class="hf-kpi-value">@rows.Where(r => r.Type == LeaveType.Vacation).Select(r => r.EmployeeId).Distinct().Count()</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Por enfermedad</div><div class="hf-kpi-value">@rows.Where(r => r.Type == LeaveType.Sickness).Select(r => r.EmployeeId).Distinct().Count()</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Otras licencias</div><div class="hf-kpi-value">@rows.Where(r => r.Type is not (LeaveType.Vacation or LeaveType.Sickness)).Select(r => r.EmployeeId).Distinct().Count()</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-sm text-muted">Licencias del @F(_from) al @F(_to)</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">Nadie está de licencia en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Área</th><th>Lugar de trabajo</th><th>Tipo</th><th>Desde</th><th>Regreso</th><th>Días hábiles en el período</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.EmployeeNumber</span></td>
+                            <td>@r.Name</td>
+                            <td>@r.Unit</td>
+                            <td>@r.Workplace</td>
+                            <td>@r.TypeLabel</td>
+                            <td class="text-nowrap">@F(r.Start)</td>
+                            <td class="text-nowrap">@(r.Return is DateOnly d ? F(d) : "Sin fecha")</td>
+                            <td>@r.WorkingDaysInPeriod</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _from = Today;
+    private DateOnly _to = Today;
+    private string _type = "";
+
+    private IReadOnlyList<AbsenceRow> Rows
+        => Leaves.Absences(_from, _to < _from ? _from : _to, Enum.TryParse<LeaveType>(_type, out var t) ? t : null);
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Ausentes", $"Licencias del {F(_from)} al {F(_to)}",
+            ["Legajo", "Nombre", "Área", "Lugar de trabajo", "Tipo", "Desde", "Regreso", "Días hábiles en el período"],
+            Rows.Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.Unit, r.Workplace, r.TypeLabel, r.Start, r.Return, r.WorkingDaysInPeriod]));
+        return Download($"informe-ausentes-{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", bytes);
+    }
+}

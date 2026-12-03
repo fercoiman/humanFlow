@@ -1,0 +1,87 @@
+@using HumanFlow.Domain.Labor
+@* Saldo de vacaciones (días corridos) por período vacacional *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-vac-year">Período vacacional</label>
+                <select id="rp-vac-year" class="form-select form-select-sm" @bind="_year">
+                    @foreach (var y in Years) { <option value="@y">@y</option> }
+                </select>
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">
+            Días corridos. Corresponden según la ley de Argentina (antigüedad al 31/12) más los días adicionales del convenio.
+            Para empleados regidos por otro país todavía no hay regla cargada: se muestran solo los días tomados.
+        </p>
+    </div>
+</div>
+
+@{
+    var rows = Leaves.VacationBalances(_year);
+    var withRule = rows.Where(r => r.Pending is not null).ToList();
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Días pendientes</div><div class="hf-kpi-value">@withRule.Sum(r => Math.Max(r.Pending!.Value, 0))</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Con días pendientes</div><div class="hf-kpi-value">@withRule.Count(r => r.Pending > 0)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Días tomados</div><div class="hf-kpi-value">@rows.Sum(r => r.Taken)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Sin regla cargada</div><div class="hf-kpi-value">@(rows.Count - withRule.Count)</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Días pendientes por área · período @_year</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Días de vacaciones pendientes por área"
+                  Points="@withRule.GroupBy(r => r.Unit).Select(g => new ChartPoint(g.Key, g.Sum(r => Math.Max(r.Pending!.Value, 0)))).OrderByDescending(p => p.Value).ToList()" />
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hay empleados en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Área</th><th>Lugar de trabajo</th><th>Antigüedad</th><th class="text-end">Corresponden</th><th class="text-end">Tomados</th><th class="text-end">Pendientes</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.EmployeeNumber</span></td>
+                            <td>@r.Name</td>
+                            <td>@r.Unit</td>
+                            <td>@r.Workplace</td>
+                            <td>@r.Seniority</td>
+                            <td class="text-end">@(r.Entitled?.ToString() ?? NoRule)</td>
+                            <td class="text-end">@r.Taken</td>
+                            <td class="text-end">@(r.Pending?.ToString() ?? NoRule)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private const string NoRule = "Sin regla cargada";
+
+    private int _year = ArgentinaLct.DefaultVacationYear(Today);
+
+    private static IEnumerable<int> Years
+        => Enumerable.Range(0, 4).Select(i => ArgentinaLct.DefaultVacationYear(Today) - i);
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Vacaciones", $"Saldo de vacaciones · período {_year} (días corridos)",
+            ["Legajo", "Nombre", "Área", "Lugar de trabajo", "Antigüedad", "Corresponden", "Tomados", "Pendientes"],
+            Leaves.VacationBalances(_year).Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.Unit, r.Workplace, r.Seniority,
+                r.Entitled is int e ? e : NoRule, r.Taken, r.Pending is int p ? p : NoRule]));
+        return Download($"informe-vacaciones-{_year}.xlsx", bytes);
+    }
+}

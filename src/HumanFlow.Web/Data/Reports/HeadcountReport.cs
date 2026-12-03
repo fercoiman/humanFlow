@@ -229,7 +229,7 @@ public sealed class HeadcountReport
         => p.Employee.SeniorityDate ?? (p.Periods.Count > 0 ? p.Periods[0].Start : fallback);
 
     /// <summary>Bajas registradas; un legajo de baja sin registro (dato viejo) usa su fecha de egreso.</summary>
-    private static IEnumerable<DateOnly> ExitDates(Employee e, IEnumerable<TerminationRecord> records)
+    internal static IEnumerable<DateOnly> ExitDates(Employee e, IEnumerable<TerminationRecord> records)
     {
         var dates = records.Select(t => t.ExitDate).ToList();
         if (dates.Count == 0 && e.Status is EmployeeStatus.Terminated or EmployeeStatus.Archived && e.TerminationDate is DateOnly end)

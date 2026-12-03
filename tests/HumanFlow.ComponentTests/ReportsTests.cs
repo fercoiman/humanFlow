@@ -87,6 +87,64 @@ public sealed class ReportsTests : ComponentTestBase
         Assert.Equal(12, cut.FindAll("table.hf-table tbody tr").Count);
     }
 
+    private IRenderedComponent<Reports> RenderTab(string tab)
+    {
+        var cut = Render<Reports>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("button.nav-link")));
+        OpenTab(cut, tab);
+        return cut;
+    }
+
+    [Fact]
+    public void absences_tab_lists_who_is_out_today()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+        using (var db = NewDb())
+        {
+            var emp = db.Employees.Single(e => e.EmployeeNumber == "EMP-001");
+            db.EmployeeLeaves.Add(new EmployeeLeave
+            {
+                TenantId = TenantId, EmployeeId = emp.Id, Type = LeaveType.Sickness,
+                StartDate = DateOnly.FromDateTime(DateTime.Today).AddDays(-1)
+            });
+            db.SaveChanges();
+        }
+
+        var cut = RenderTab("Ausentes");
+
+        cut.WaitForAssertion(() => Assert.Equal(["EMP-001"], ActiveNumbers(cut)));
+        Assert.Contains("Enfermedad", cut.Find("table.hf-table tbody tr").TextContent);
+    }
+
+    [Fact]
+    public void vacation_tab_shows_balance()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+
+        var cut = RenderTab("Vacaciones");
+
+        // Ingreso 15/01/2024: 14 días corridos por ley, ninguno tomado
+        cut.WaitForAssertion(() =>
+        {
+            var row = cut.FindAll("table.hf-table tbody tr").First(r => r.TextContent.Contains("EMP-001"));
+            Assert.Equal(["14", "0", "14"], row.QuerySelectorAll("td.text-end").Select(td => td.TextContent.Trim()));
+        });
+    }
+
+    [Fact]
+    public void absenteeism_tab_renders_without_leaves()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+
+        var cut = RenderTab("Ausentismo");
+
+        cut.WaitForAssertion(() => Assert.Contains("Ausentismo de 12 meses", cut.Markup));
+        Assert.Contains("0,0 %", cut.Find(".hf-kpi-value").TextContent);
+    }
+
     [Fact]
     public void without_reports_read_nothing_is_shown()
     {

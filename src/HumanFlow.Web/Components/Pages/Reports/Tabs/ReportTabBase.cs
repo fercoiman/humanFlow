@@ -12,6 +12,9 @@ public abstract class ReportTabBase : ComponentBase
 {
     [Parameter, EditorRequired] public HeadcountReport Report { get; set; } = default!;
 
+    /// <summary>Licencias y vacaciones (solo las pestañas que las usan).</summary>
+    [Parameter] public LeaveReport Leaves { get; set; } = default!;
+
     /// <summary>Descarga un archivo (nombre, contenido); la página verifica el permiso antes.</summary>
     [Parameter, EditorRequired] public Func<string, byte[], Task> Download { get; set; } = default!;
 

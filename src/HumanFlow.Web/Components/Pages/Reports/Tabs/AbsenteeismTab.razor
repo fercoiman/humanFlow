@@ -1,0 +1,87 @@
+@* Ausentismo (sin vacaciones) de los 12 meses cerrados hasta la fecha elegida *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-absm-date">Hasta el cierre de</label>
+                <input id="rp-absm-date" type="date" class="form-control form-control-sm" @bind="_close" />
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">
+            Días hábiles de licencia (sin vacaciones) sobre los días hábiles en que cada empleado estuvo empleado,
+            con los feriados de su lugar de trabajo. Se toma el mes completo de la fecha elegida.
+        </p>
+    </div>
+</div>
+
+@{
+    var months = Leaves.Absenteeism(_close);
+    var from = months[0].Month;
+    var to = FirstOfMonth(_close).AddMonths(1).AddDays(-1);
+    var lost = months.Sum(m => m.LostDays);
+    var possible = months.Sum(m => m.PossibleDays);
+    var rate = possible == 0 ? 0m : Math.Round(lost * 100m / possible, 1);
+    var byType = Leaves.LostDaysByType(from, to);
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Ausentismo de 12 meses</div><div class="hf-kpi-value">@Pct(rate)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Días hábiles perdidos</div><div class="hf-kpi-value">@lost</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Por enfermedad</div><div class="hf-kpi-value">@months.Sum(m => m.SicknessDays)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Días hábiles posibles</div><div class="hf-kpi-value">@possible</div></div>
+</div>
+
+<div class="hf-section mb-4">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Ausentismo mensual</span>
+        <button class="btn-hf-secondary btn-sm" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <LineChart Title="Ausentismo mensual" ValueFormat="0.0" Suffix=" %"
+                   Points="@months.Select(m => new ChartPoint(MonthLabel(m.Month), m.Rate)).ToList()" />
+    </div>
+    <div class="hf-table-wrapper">
+        <table class="hf-table">
+            <thead>
+                <tr><th>Mes</th><th class="text-end">Días perdidos</th><th class="text-end">Por enfermedad</th><th class="text-end">Días posibles</th><th class="text-end">Ausentismo</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in months)
+                {
+                    <tr>
+                        <td>@MonthLabel(m.Month)</td>
+                        <td class="text-end">@m.LostDays</td>
+                        <td class="text-end">@m.SicknessDays</td>
+                        <td class="text-end">@m.PossibleDays</td>
+                        <td class="text-end">@Pct(m.Rate)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="hf-section mb-4">
+    <div class="p-3"><span class="hf-text-md">Días hábiles perdidos por tipo de licencia (12 meses)</span></div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Días perdidos por tipo" Points="@byType.Select(r => new ChartPoint(r.Label, r.Days)).ToList()" />
+    </div>
+</div>
+
+<div class="hf-section">
+    <div class="p-3"><span class="hf-text-md">Días hábiles perdidos por área y por sede (12 meses)</span></div>
+    <LostTable Rows="Leaves.LostDaysByUnit(from, to)" Header="Área" />
+    <LostTable Rows="Leaves.LostDaysByWorkplace(from, to)" Header="Sede" />
+</div>
+
+@code {
+    private DateOnly _close = FirstOfMonth(Today).AddDays(-1);
+
+    private Task Export()
+    {
+        var months = Leaves.Absenteeism(_close);
+        var bytes = ReportExport.ToXlsx("Ausentismo", $"Ausentismo de los 12 meses al {F(FirstOfMonth(_close).AddMonths(1).AddDays(-1))} (sin vacaciones)",
+            ["Mes", "Días perdidos", "Por enfermedad", "Días posibles", "Ausentismo %"],
+            months.Select(m => (IReadOnlyList<object?>)[m.Month, m.LostDays, m.SicknessDays, m.PossibleDays, m.Rate]));
+        return Download($"informe-ausentismo-{_close:yyyyMM}.xlsx", bytes);
+    }
+}
