@@ -97,13 +97,14 @@ public sealed class LeaveReport
             var period = p.Periods.LastOrDefault(x => x.Start <= dec31 && (x.End is null || x.End >= jan1));
             if (period is null) continue;
 
-            var taken = ArgentinaLct.VacationDaysTaken(
-                p.Leaves.Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear)), year);
             var lawDate = period.End is DateOnly end && end < dec31 ? end : dec31;
-            int? entitled = p.Calendar.LawCountryAt(lawDate) == "AR"
-                ? ArgentinaLct.VacationEntitlement(p.Employee.SeniorityDate ?? period.Start, period.Start, year,
-                    p.Calendar.NonWorkingDays(jan1, dec31), _terms.ExtraVacationDays)
-                : null;
+            // Ley de licencias del país que rige al empleado (AR: LCT; UY: Ley 12.590); sin ley cargada, solo lo tomado
+            var law = LeaveLaws.For(p.Calendar.LawCountryAt(lawDate));
+            var records = p.Leaves.Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear)).ToList();
+            var nonWorking = p.Calendar.NonWorkingDays(jan1, dec31.AddYears(1)); // en Uruguay se goza al año siguiente
+            var taken = law?.VacationDaysTaken(records, year, nonWorking) ?? ArgentinaLct.VacationDaysTaken(records, year);
+            int? entitled = law?.VacationEntitlement(p.Employee.SeniorityDate ?? period.Start, period.Start, year,
+                p.Calendar.NonWorkingDays(jan1, dec31), _terms.ExtraVacationDays);
             rows.Add(new VacationBalanceRow(
                 p.Employee.Id, p.Employee.EmployeeNumber, $"{p.Employee.FirstName} {p.Employee.LastName}", p.Unit,
                 WorkplaceText(p, lawDate),

@@ -116,8 +116,9 @@ public sealed class LeaveReportTests
     }
 
     [Fact]
-    public async Task vacation_balance_outside_ar_has_no_rule()
+    public async Task vacation_balance_uruguay_uses_uruguayan_rule()
     {
+        // Licencia generada en 2025 (5 años cumplidos al 31/12 → 21 días), gozada en noviembre de 2026
         var c = await Setup();
         var mvd = new WorkLocation { TenantId = c.Tenant, Name = "Montevideo", CountryCode = "UY" };
         c.Db.WorkLocations.Add(mvd);
@@ -126,10 +127,25 @@ public sealed class LeaveReportTests
         c.Leave(e, LeaveType.Vacation, D(2026, 11, 2), D(2026, 11, 12));
         var report = await c.Load();
 
+        var row = Assert.Single(report.VacationBalances(2025));
+        Assert.Equal(21, row.Entitled);
+        Assert.Equal(9, row.Taken);      // 02 al 11/11 sin el domingo 08/11
+        Assert.Equal(12, row.Pending);
+    }
+
+    [Fact]
+    public async Task vacation_balance_without_rule_for_other_countries()
+    {
+        var c = await Setup();
+        var panama = new WorkLocation { TenantId = c.Tenant, Name = "Panamá", CountryCode = "PA" };
+        c.Db.WorkLocations.Add(panama);
+        var e = c.Hire(D(2020, 3, 1));
+        c.Db.EmployeeWorkplaces.Add(new EmployeeWorkplace { TenantId = c.Tenant, EmployeeId = e.Id, StartDate = D(2020, 3, 1), Mode = WorkMode.OnSite, WorkLocationId = panama.Id });
+        var report = await c.Load();
+
         var row = Assert.Single(report.VacationBalances(2026));
         Assert.Null(row.Entitled);
         Assert.Null(row.Pending);
-        Assert.Equal(10, row.Taken);
     }
 
     [Fact]
