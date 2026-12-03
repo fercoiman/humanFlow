@@ -520,8 +520,8 @@
         if (LeaveText.StateOf(l) == LeaveState.Scheduled)
             return l.ExpectedReturnDate is DateOnly exp ? $"{Both(exp)} (previstos)" : "—";
         if (l.ReturnDate is DateOnly ret) return Both(ret);
-        var days = DateOnly.FromDateTime(DateTime.Today).DayNumber - l.StartDate.DayNumber;
-        return $"{days} (en curso)";
+        // En curso: lo transcurrido hasta hoy, con el mismo formato que una licencia terminada
+        return $"{Both(DateOnly.FromDateTime(DateTime.Today))} (en curso)";
     }
 
     private bool CanEditLeaves => Can(Permissions.LeavesManage)

@@ -54,11 +54,6 @@ else
             <div class="hf-add-form">
                 <p class="hf-add-form-title">Alta de legajo</p>
 
-                @if (!string.IsNullOrEmpty(_formError))
-                {
-                    <div class="hf-alert-error" style="margin-bottom:.75rem">@_formError</div>
-                }
-
                 <div class="hf-form-grid">
                     <!-- Nombre y apellido -->
                     <div>
@@ -161,7 +156,7 @@ else
                     <!-- Lugar de trabajo (define feriados y ley laboral) -->
                     <div>
                         <label class="hf-field-label form-label" for="nf-workplace">Lugar de trabajo</label>
-                        <select id="nf-workplace" class="form-select form-select-sm" @bind="_nf.Workplace">
+                        <select id="nf-workplace" class="@($"form-select form-select-sm {(HasError("Workplace") ? "is-invalid" : "")}")" @bind="_nf.Workplace">
                             <option value="">— Sin asignar (país de la empresa) —</option>
                             @foreach (var l in _locations.Where(l => l.IsActive))
                             {
@@ -169,6 +164,10 @@ else
                             }
                             <option value="@RemoteOption">Remoto</option>
                         </select>
+                        @if (HasError("Workplace"))
+                        {
+                            <div class="invalid-feedback d-block">@_errors["Workplace"]</div>
+                        }
                     </div>
                     @if (_nf.Workplace == RemoteOption)
                     {
@@ -300,7 +299,6 @@ else
     }
     private bool _loading = true;
     private bool _showForm;
-    private string? _formError;
     private Dictionary<string, string> _errors = new();
     private List<Employee> _employees = [];
     private List<JobPosition> _jobPositions = [];
@@ -384,7 +382,6 @@ else
     private async Task SaveEmployee()
     {
         if (!await Authorize(Permissions.EmployeesManage)) return;
-        _formError = null;
         if (!Validate()) return;
 
         var tid = await CurrentUser.GetTenantIdAsync();
@@ -393,6 +390,14 @@ else
         if (email is not null && await DbContext.Employees.AnyAsync(e => e.TenantId == tid && !e.IsDeleted && e.Email == email))
         {
             _errors["Email"] = "Ya existe otro legajo con ese email corporativo.";
+            return;
+        }
+        // El lugar de trabajo se valida antes de crear el legajo (p. ej. una sede borrada mientras el formulario estaba abierto)
+        var workplace = WorkplaceInputFor(_nf);
+        if (workplace is not null && await WorkplaceService.ValidateAsync(DbContext, tid, workplace) is { } workplaceError)
+        {
+            _errors["Workplace"] = workplaceError;
+            await LoadAll();
             return;
         }
         var empNumber = await EmployeeNumbers.NextAsync(DbContext, tid);
@@ -441,25 +446,16 @@ else
         await DbContext.SaveChangesAsync();
 
         // Lugar de trabajo inicial: desde el ingreso (o hoy). Primera asignación: sin advertencias.
-        var workplace = WorkplaceInputFor(_nf);
+        // Si igual fallara, el legajo ya existe: se va a él (queda "sin asignar" y se asigna ahí), nunca se
+        // deja el formulario abierto, porque guardarlo de nuevo crearía un legajo duplicado.
         if (workplace is not null)
-        {
-            var error = await WorkplaceService.ChangeAsync(DbContext, tid, employee.Id, workplace, null);
-            if (error is not null)
-            {
-                // El legajo ya quedó creado: se informa y se puede asignar desde el legajo
-                _formError = $"Legajo {empNumber} creado, pero no se pudo asignar el lugar de trabajo: {error}";
-                await LoadAll();
-                return;
-            }
-        }
+            await WorkplaceService.ChangeAsync(DbContext, tid, employee.Id, workplace, null);
         Nav.NavigateTo($"/employees/{employee.Id}");
     }
 
     private void CancelForm()
     {
         _showForm = false;
-        _formError = null;
         _errors.Clear();
         _nf = NewForm();
     }
