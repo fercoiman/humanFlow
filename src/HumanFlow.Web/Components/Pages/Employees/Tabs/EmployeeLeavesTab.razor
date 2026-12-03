@@ -1,14 +1,14 @@
 @* Pestaña Licencias: alta, reincorporación, corrección y anulación de licencias, con las advertencias
-   de la ley laboral del lugar donde trabaja el empleado (Argentina: LCT 20.744). *@
+   de la ley laboral del lugar donde trabaja el empleado (Argentina: LCT 20.744; Uruguay: Ley 12.590 y licencias especiales). *@
 
 <div class="hf-section">
     <div class="hf-section-header">
         <h2 class="hf-section-title">Licencias</h2>
     </div>
-    @if (_appliesLct && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
+    @if (_law is ILeaveLaw law && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
     {
         <div class="hf-legal-hint hf-mb-075">
-            @VacationBalanceText(ArgentinaLct.DefaultVacationYear(DateOnly.FromDateTime(DateTime.Today)), null)
+            @VacationBalanceText(law.DefaultVacationYear(DateOnly.FromDateTime(DateTime.Today)), null)
         </div>
     }
 
@@ -236,6 +236,9 @@
 
     private string? LawCountryAt(DateOnly date) => Calendar?.LawCountryAt(date);
     private bool _appliesLct => LeaveCompliance.AppliesArgentineLaw(LawCountryAt(DateOnly.FromDateTime(DateTime.Today)));
+    /// <summary>Ley de licencias vigente hoy para el empleado (AR o UY); null si su país no tiene reglas cargadas.</summary>
+    private ILeaveLaw? _law => LeaveLaws.For(LawCountryAt(DateOnly.FromDateTime(DateTime.Today)));
+    private bool _appliesUy => _law is UruguayLeaveLaw;
 
     private LeaveForm _lf = new();
     private string? _leaveError;
@@ -426,6 +429,7 @@
             SeniorityDate       = Employee.EffectiveSeniorityDate,
             EmploymentStart     = EmploymentStart,
             HasFamilyDependents = Employee.HasFamilyDependents,
+            WeeklyHours         = Employee.WeeklyHours,
             Others              = OtherLeaveRecords(excludeId),
             NonWorkingDays      = NonWorkingDays,
             Terms               = Terms
@@ -433,6 +437,14 @@
 
     private string VacationBalanceText(int year, Guid? excludeId)
     {
+        if (_appliesUy)
+        {
+            var nonWorking = Calendar?.NonWorkingDays(new DateOnly(year, 1, 1), new DateOnly(year + 1, 12, 31)) ?? NonWorkingDays;
+            var uyEntitled = UruguayLeave.AnnualEntitlement(Employee.EffectiveSeniorityDate, EmploymentStart, year, Terms.ExtraVacationDays);
+            var uyTaken = UruguayLeave.VacationDaysTaken(OtherLeaveRecords(excludeId), year, nonWorking);
+            return $"Licencia anual generada en {year} (se goza en {year + 1}): corresponden {LeaveText.Days(uyEntitled)} sin domingos ni feriados, "
+                 + $"tomados {uyTaken}, disponibles {Math.Max(0, uyEntitled - uyTaken)} (Ley 12.590).";
+        }
         var entitled = ArgentinaLct.VacationEntitlement(Employee.EffectiveSeniorityDate, EmploymentStart, year, NonWorkingDays, Terms.ExtraVacationDays);
         var taken = ArgentinaLct.VacationDaysTaken(OtherLeaveRecords(excludeId), year);
         var basis = Terms.ExtraVacationDays > 0 && !ArgentinaLct.WorkedLessThanHalfYear(EmploymentStart, year, NonWorkingDays)
@@ -444,7 +456,9 @@
     /// <summary>Lo que fija la ley para el tipo elegido, como ayuda al cargar.</summary>
     private string? LegalHint(ILeaveFields f, Guid? excludeId)
     {
-        if (!_appliesLct || Employee is null) return null;
+        if (Employee is null) return null;
+        if (_appliesUy) return UruguayHint(f, excludeId);
+        if (!_appliesLct) return null;
         switch (f.Type)
         {
             case LeaveType.Vacation:
@@ -461,11 +475,27 @@
              + (byConvention ? $" (ley: {ArgentinaLct.LegalDays(f.Type, f.Relation)}, {article})." : $" (LCT {article}).");
     }
 
+    /// <summary>Ayuda de la ley uruguaya: saldo de licencia anual o días de la licencia especial.</summary>
+    private string? UruguayHint(ILeaveFields f, Guid? excludeId)
+    {
+        if (f.Type == LeaveType.Vacation)
+            return VacationBalanceText(f.VacationYear ?? UruguayLeave.DefaultVacationYear(f.StartDate), excludeId);
+        if (UruguayLeave.LegalDays(f.Type, f.Relation, Employee.WeeklyHours) is not int days) return null;
+        return f.Type switch
+        {
+            LeaveType.Study => $"Licencia por estudio: {LeaveText.Days(days)} por año según la jornada, en tramos de hasta 3 días (Ley 18.458).",
+            LeaveType.Bereavement => $"Duelo: corresponden {LeaveText.Days(days)} hábiles (Ley 18.345 art. 7).",
+            LeaveType.DisabilityCare => $"Cuidado por discapacidad: hasta {LeaveText.Days(days)} por año (Ley 18.345 art. 10).",
+            LeaveType.MedicalExam => "Exámenes médicos (PAP, mamografía): un día al año (Ley 17.242).",
+            _ => $"Por ley corresponden {LeaveText.Days(days)}."
+        };
+    }
+
     private DateOnly? SuggestedReturn(ILeaveFields f)
         => _appliesLct && ArgentinaLct.EntitledDays(f.Type, f.Relation, Terms) is int d ? f.StartDate.AddDays(d) : null;
 
     private RenderFragment LctFields(ILeaveFields f, Guid? excludeId) => @<text>
-        @if (_appliesLct && f.Type == LeaveType.Bereavement)
+        @if ((_appliesLct || _appliesUy) && f.Type == LeaveType.Bereavement)
         {
             <div>
                 <label class="hf-field-label form-label">Parentesco</label>
@@ -485,9 +515,9 @@
                 <HfInputDate TValue="DateOnly?" @bind-Value="f.ExpectedBirthDate" class="form-control form-control-sm" />
             </div>
         }
-        @if (_appliesLct && f.Type == LeaveType.Vacation)
+        @if (_law is ILeaveLaw vacationLaw && f.Type == LeaveType.Vacation)
         {
-            var defaultYear = ArgentinaLct.DefaultVacationYear(f.StartDate);
+            var defaultYear = vacationLaw.DefaultVacationYear(f.StartDate);
             <div>
                 <label class="hf-field-label form-label">Período vacacional</label>
                 <InputSelect TValue="int?" @bind-Value="f.VacationYear" class="form-select form-select-sm">
@@ -516,7 +546,9 @@
     private string LeaveDays(EmployeeLeave l)
     {
         string Both(DateOnly returnDay)
-            => $"{returnDay.DayNumber - l.StartDate.DayNumber} días corridos · {ArgentinaLct.CountWorkingDays(l.StartDate, returnDay, NonWorkingDays)} días hábiles";
+            => $"{returnDay.DayNumber - l.StartDate.DayNumber} días corridos · {ArgentinaLct.CountWorkingDays(l.StartDate, returnDay, NonWorkingDays)} días hábiles"
+             + (_appliesUy && l.Type == LeaveType.Vacation
+                 ? $" · {UruguayLeave.CountLeaveDays(l.StartDate, returnDay, NonWorkingDays)} de licencia (sin domingos ni feriados)" : "");
         if (LeaveText.StateOf(l) == LeaveState.Scheduled)
             return l.ExpectedReturnDate is DateOnly exp ? $"{Both(exp)} (previstos)" : "—";
         if (l.ReturnDate is DateOnly ret) return Both(ret);

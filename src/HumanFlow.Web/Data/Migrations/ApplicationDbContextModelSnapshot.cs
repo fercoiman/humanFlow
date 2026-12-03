@@ -258,6 +258,9 @@ namespace HumanFlow.Web.Data.Migrations
                     b.Property<string>("UpdatedByUserId")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("WeeklyHours")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BirthCityId");

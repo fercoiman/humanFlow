@@ -51,6 +51,9 @@ public sealed class Employee : AuditableEntity, ITenantScoped
     /// <summary>Cargas de familia: duplica el período pago por enfermedad inculpable (LCT art. 208).</summary>
     public bool HasFamilyDependents { get; set; }
 
+    /// <summary>Horas semanales de la jornada; vacío = jornada completa (48). Define, por ejemplo, los días de estudio en Uruguay.</summary>
+    public int? WeeklyHours { get; set; }
+
     // Puesto actual (desnormalizado desde PositionHistory)
     public Guid? OrganizationUnitId { get; set; }
     public Guid? JobPositionId { get; set; }
