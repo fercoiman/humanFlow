@@ -1,0 +1,232 @@
+@* Pestaña Ciudades (el país se elige de los países cargados). *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-muted small">@_cities.Count ciudad(es)</span>
+    @if (Can(Permissions.MasterDataManage))
+    {
+        <button class="btn btn-sm btn-primary"
+                @onclick="()=>{ _showAddCity=true; _newCity=new(); _errors.Clear(); }">
+            + Nueva ciudad
+        </button>
+    }
+</div>
+
+@if (_showAddCity)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nueva ciudad</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">País *</label>
+                <select class="form-select form-select-sm @ErrClass("CountryId")" @bind="_newCity.CountryId">
+                    <option value="">-- Seleccione --</option>
+                    @foreach (var co in _countries)
+                    {
+                        <option value="@co.Id">@co.Name</option>
+                    }
+                </select>
+                @if (HasError("CountryId")) { <div class="invalid-feedback d-block">@_errors["CountryId"]</div> }
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Ciudad *</label>
+                <input class="form-control form-control-sm @ErrClass("CityName")"
+                       @bind="_newCity.Name" @bind:event="oninput"
+                       placeholder="Ej. Córdoba" />
+                @if (HasError("CityName")) { <div class="invalid-feedback d-block">@_errors["CityName"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Provincia / Estado</label>
+                <input class="form-control form-control-sm"
+                       @bind="_newCity.StateName" @bind:event="oninput" />
+            </div>
+            <div class="col-sm-2">
+                <div class="form-check ms-1 mt-3">
+                    <input type="checkbox" class="form-check-input" id="newCityActive" @bind="_newCity.IsActive" />
+                    <label class="form-check-label" for="newCityActive">Activo</label>
+                </div>
+            </div>
+            <div class="col-sm-2 d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="SaveCity">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary"
+                        @onclick="()=>{ _showAddCity=false; _errors.Clear(); }">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+<table class="table table-sm table-hover">
+    <thead class="table-light">
+        <tr>
+            <th>País</th>
+            <th>Ciudad</th>
+            <th>Provincia / Estado</th>
+            <th>Estado</th>
+            <th style="width:130px"></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var c in _cities)
+        {
+            @if (_editCityId == c.Id)
+            {
+                <tr class="table-warning">
+                    <td>
+                        <select class="form-select form-select-sm" @bind="_editCity.CountryId">
+                            @foreach (var co in _countries)
+                            {
+                                <option value="@co.Id">@co.Name</option>
+                            }
+                        </select>
+                    </td>
+                    <td><input class="form-control form-control-sm" @bind="_editCity.Name" @bind:event="oninput" /></td>
+                    <td><input class="form-control form-control-sm" @bind="_editCity.StateName" @bind:event="oninput" /></td>
+                    <td>
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" @bind="_editCity.IsActive" />
+                            <label class="form-check-label">Activo</label>
+                        </div>
+                    </td>
+                    <td>
+                        <button class="btn btn-xs btn-success me-1" @onclick="()=>UpdateCity(c.Id)">Guardar</button>
+                        <button class="btn btn-xs btn-outline-secondary" @onclick="()=>_editCityId=null">✕</button>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td>@c.Country?.Name</td>
+                    <td>@c.Name</td>
+                    <td><span class="text-muted">@c.StateName</span></td>
+                    <td>
+                        <span class="badge @(c.IsActive ? "bg-success" : "bg-secondary")">
+                            @(c.IsActive ? "Activo" : "Inactivo")
+                        </span>
+                    </td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditCity(c)">Editar</button>
+                        }
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteCityId=c.Id">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@if (_deleteCityId.HasValue)
+{
+    var cityName = _cities.FirstOrDefault(x => x.Id == _deleteCityId)?.Name ?? "";
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Eliminar la ciudad <strong>@cityName</strong>?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="()=>_deleteCityId=null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="()=>DeleteCity(_deleteCityId!.Value)">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCountries();
+        await LoadCities();
+    }
+
+    private List<City> _cities = [];
+    private List<Country> _countries = [];
+    private bool     _showAddCity;
+    private CityForm _newCity  = new();
+    private Guid?    _editCityId;
+    private CityForm _editCity = new();
+    private Guid?    _deleteCityId;
+
+    private async Task LoadCountries()
+        => _countries = await DbContext.Countries
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.Name).ToListAsync();
+
+    private async Task LoadCities()
+        => _cities = await DbContext.Cities
+            .Include(x => x.Country)
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.Country!.Name).ThenBy(x => x.Name).ToListAsync();
+
+    private async Task SaveCity()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        _errors.Clear();
+        if (string.IsNullOrWhiteSpace(_newCity.CountryId))
+            _errors["CountryId"] = "Seleccione un país.";
+        if (string.IsNullOrWhiteSpace(_newCity.Name))
+            _errors["CityName"] = "El nombre es requerido.";
+        if (_errors.Count > 0) return;
+
+        DbContext.Cities.Add(new City
+        {
+            TenantId  = TenantId,
+            CountryId = Guid.Parse(_newCity.CountryId),
+            Name      = _newCity.Name.Trim(),
+            StateName = string.IsNullOrWhiteSpace(_newCity.StateName) ? null : _newCity.StateName.Trim(),
+            IsActive  = _newCity.IsActive
+        });
+        await DbContext.SaveChangesAsync();
+        _showAddCity = false;
+        _newCity = new();
+        await LoadCities();
+    }
+
+    private void StartEditCity(City c)
+    {
+        _editCityId = c.Id;
+        _editCity   = new() { CountryId = c.CountryId.ToString(), Name = c.Name, StateName = c.StateName ?? "", IsActive = c.IsActive };
+    }
+
+    private async Task UpdateCity(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.Cities.FindAsync(id);
+        if (entity is null) return;
+        if (Guid.TryParse(_editCity.CountryId, out var countryGuid))
+            entity.CountryId = countryGuid;
+        entity.Name      = _editCity.Name.Trim();
+        entity.StateName = string.IsNullOrWhiteSpace(_editCity.StateName) ? null : _editCity.StateName.Trim();
+        entity.IsActive  = _editCity.IsActive;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _editCityId = null;
+        await LoadCities();
+    }
+
+    private async Task DeleteCity(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.Cities.FindAsync(id);
+        if (entity is null) return;
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _deleteCityId = null;
+        await LoadCities();
+    }
+
+    private sealed class CityForm
+    {
+        public string CountryId { get; set; } = "";
+        public string Name      { get; set; } = "";
+        public string StateName { get; set; } = "";
+        public bool   IsActive  { get; set; } = true;
+    }
+}

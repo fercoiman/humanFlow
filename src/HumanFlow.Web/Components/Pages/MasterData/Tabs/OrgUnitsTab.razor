@@ -1,0 +1,177 @@
+@* Pestaña Sectores: unidades organizativas del tenant. *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-muted small">@_orgUnits.Count sector(es)</span>
+    @if (Can(Permissions.MasterDataManage))
+    {
+        <button class="btn btn-sm btn-primary"
+                @onclick="()=>{ _showAddOrgUnit=true; _newOrgUnit=new(); _errors.Clear(); }">
+            + Nuevo sector
+        </button>
+    }
+</div>
+
+@if (_showAddOrgUnit)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nuevo sector</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-5">
+                <label class="form-label form-label-sm mb-1">Nombre *</label>
+                <input class="form-control form-control-sm @ErrClass("OUName")"
+                       @bind="_newOrgUnit.Name" @bind:event="oninput"
+                       placeholder="Ej. Recursos Humanos" />
+                @if (HasError("OUName")) { <div class="invalid-feedback d-block">@_errors["OUName"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Código</label>
+                <input class="form-control form-control-sm" maxlength="20"
+                       @bind="_newOrgUnit.Code" @bind:event="oninput"
+                       placeholder="HR" />
+            </div>
+            <div class="col-sm-3 d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="SaveOrgUnit">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary"
+                        @onclick="()=>{ _showAddOrgUnit=false; _errors.Clear(); }">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+<table class="table table-sm table-hover">
+    <thead class="table-light">
+        <tr>
+            <th>Código</th>
+            <th>Nombre</th>
+            <th style="width:120px"></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var u in _orgUnits)
+        {
+            @if (_editOrgUnitId == u.Id)
+            {
+                <tr class="table-warning">
+                    <td><input class="form-control form-control-sm" maxlength="20" @bind="_editOrgUnit.Code" @bind:event="oninput" /></td>
+                    <td><input class="form-control form-control-sm" @bind="_editOrgUnit.Name" @bind:event="oninput" /></td>
+                    <td>
+                        <button class="btn btn-xs btn-success me-1" @onclick="()=>UpdateOrgUnit(u.Id)">Guardar</button>
+                        <button class="btn btn-xs btn-outline-secondary" @onclick="()=>_editOrgUnitId=null">✕</button>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td><span class="text-muted">@u.Code</span></td>
+                    <td>@u.Name</td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditOrgUnit(u)">Editar</button>
+                        }
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteOrgUnitId=u.Id">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@if (_deleteOrgUnitId.HasValue)
+{
+    var ouName = _orgUnits.FirstOrDefault(x => x.Id == _deleteOrgUnitId)?.Name ?? "";
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Eliminar el sector <strong>@ouName</strong>?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="()=>_deleteOrgUnitId=null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="()=>DeleteOrgUnit(_deleteOrgUnitId!.Value)">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrgUnits();
+    }
+
+    private List<OrganizationUnit> _orgUnits = [];
+    private bool        _showAddOrgUnit;
+    private OrgUnitForm _newOrgUnit  = new();
+    private Guid?       _editOrgUnitId;
+    private OrgUnitForm _editOrgUnit = new();
+    private Guid?       _deleteOrgUnitId;
+
+    private async Task LoadOrgUnits()
+        => _orgUnits = await DbContext.OrganizationUnits
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.Name).ToListAsync();
+
+    private async Task SaveOrgUnit()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        _errors.Clear();
+        if (string.IsNullOrWhiteSpace(_newOrgUnit.Name))
+            _errors["OUName"] = "El nombre es requerido.";
+        if (_errors.Count > 0) return;
+
+        DbContext.OrganizationUnits.Add(new OrganizationUnit
+        {
+            TenantId = TenantId,
+            Name     = _newOrgUnit.Name.Trim(),
+            Code     = string.IsNullOrWhiteSpace(_newOrgUnit.Code) ? null : _newOrgUnit.Code.Trim()
+        });
+        await DbContext.SaveChangesAsync();
+        _showAddOrgUnit = false;
+        _newOrgUnit = new();
+        await LoadOrgUnits();
+    }
+
+    private void StartEditOrgUnit(OrganizationUnit u)
+    {
+        _editOrgUnitId = u.Id;
+        _editOrgUnit   = new() { Name = u.Name, Code = u.Code ?? "" };
+    }
+
+    private async Task UpdateOrgUnit(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.OrganizationUnits.FindAsync(id);
+        if (entity is null) return;
+        entity.Name      = _editOrgUnit.Name.Trim();
+        entity.Code      = string.IsNullOrWhiteSpace(_editOrgUnit.Code) ? null : _editOrgUnit.Code.Trim();
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _editOrgUnitId = null;
+        await LoadOrgUnits();
+    }
+
+    private async Task DeleteOrgUnit(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.OrganizationUnits.FindAsync(id);
+        if (entity is null) return;
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _deleteOrgUnitId = null;
+        await LoadOrgUnits();
+    }
+
+    private sealed class OrgUnitForm
+    {
+        public string Name { get; set; } = "";
+        public string Code { get; set; } = "";
+    }
+}

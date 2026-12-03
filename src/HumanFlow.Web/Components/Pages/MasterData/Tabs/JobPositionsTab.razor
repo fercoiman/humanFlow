@@ -1,0 +1,197 @@
+@* Pestaña Puestos: catálogo de puestos de trabajo. *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-muted small">@_positions.Count puesto(s)</span>
+    @if (Can(Permissions.MasterDataManage))
+    {
+        <button class="btn btn-sm btn-primary"
+                @onclick="()=>{ _showAddPosition=true; _newPosition=new(); _errors.Clear(); }">
+            + Nuevo puesto
+        </button>
+    }
+</div>
+
+@if (_showAddPosition)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nuevo puesto</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-5">
+                <label class="form-label form-label-sm mb-1">Título *</label>
+                <input class="form-control form-control-sm @ErrClass("PosTitle")"
+                       @bind="_newPosition.Title" @bind:event="oninput"
+                       placeholder="Ej. Gerente de RRHH" />
+                @if (HasError("PosTitle")) { <div class="invalid-feedback d-block">@_errors["PosTitle"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Código</label>
+                <input class="form-control form-control-sm" maxlength="20"
+                       @bind="_newPosition.Code" @bind:event="oninput"
+                       placeholder="GRH" />
+            </div>
+            <div class="col-sm-2 d-flex align-items-center pt-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="newPosActive"
+                           @bind="_newPosition.IsActive" />
+                    <label class="form-check-label small" for="newPosActive">Activo</label>
+                </div>
+            </div>
+            <div class="col-sm-3 d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="SavePosition">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary"
+                        @onclick="()=>{ _showAddPosition=false; _errors.Clear(); }">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+<table class="table table-sm table-hover">
+    <thead class="table-light">
+        <tr>
+            <th>Código</th>
+            <th>Título</th>
+            <th>Estado</th>
+            <th style="width:120px"></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var p in _positions)
+        {
+            @if (_editPositionId == p.Id)
+            {
+                <tr class="table-warning">
+                    <td><input class="form-control form-control-sm" maxlength="20" @bind="_editPosition.Code" @bind:event="oninput" /></td>
+                    <td><input class="form-control form-control-sm" @bind="_editPosition.Title" @bind:event="oninput" /></td>
+                    <td>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" @bind="_editPosition.IsActive" />
+                        </div>
+                    </td>
+                    <td>
+                        <button class="btn btn-xs btn-success me-1" @onclick="()=>UpdatePosition(p.Id)">Guardar</button>
+                        <button class="btn btn-xs btn-outline-secondary" @onclick="()=>_editPositionId=null">✕</button>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td><span class="text-muted">@p.Code</span></td>
+                    <td>@p.Title</td>
+                    <td>
+                        @if (p.IsActive) { <span class="badge bg-success-subtle text-success-emphasis">Activo</span> }
+                        else { <span class="badge bg-secondary-subtle text-secondary-emphasis">Inactivo</span> }
+                    </td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditPosition(p)">Editar</button>
+                        }
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deletePositionId=p.Id">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@if (_deletePositionId.HasValue)
+{
+    var posTitle = _positions.FirstOrDefault(x => x.Id == _deletePositionId)?.Title ?? "";
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Eliminar el puesto <strong>@posTitle</strong>?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="()=>_deletePositionId=null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="()=>DeletePosition(_deletePositionId!.Value)">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPositions();
+    }
+
+    private List<JobPosition> _positions = [];
+    private bool         _showAddPosition;
+    private PositionForm _newPosition  = new();
+    private Guid?        _editPositionId;
+    private PositionForm _editPosition = new();
+    private Guid?        _deletePositionId;
+
+    private async Task LoadPositions()
+        => _positions = await DbContext.JobPositions
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.Title).ToListAsync();
+
+    private async Task SavePosition()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        _errors.Clear();
+        if (string.IsNullOrWhiteSpace(_newPosition.Title))
+            _errors["PosTitle"] = "El título es requerido.";
+        if (_errors.Count > 0) return;
+
+        DbContext.JobPositions.Add(new JobPosition
+        {
+            TenantId = TenantId,
+            Title    = _newPosition.Title.Trim(),
+            Code     = string.IsNullOrWhiteSpace(_newPosition.Code) ? null : _newPosition.Code.Trim(),
+            IsActive = _newPosition.IsActive
+        });
+        await DbContext.SaveChangesAsync();
+        _showAddPosition = false;
+        _newPosition = new();
+        await LoadPositions();
+    }
+
+    private void StartEditPosition(JobPosition p)
+    {
+        _editPositionId = p.Id;
+        _editPosition   = new() { Title = p.Title, Code = p.Code ?? "", IsActive = p.IsActive };
+    }
+
+    private async Task UpdatePosition(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.JobPositions.FindAsync(id);
+        if (entity is null) return;
+        entity.Title     = _editPosition.Title.Trim();
+        entity.Code      = string.IsNullOrWhiteSpace(_editPosition.Code) ? null : _editPosition.Code.Trim();
+        entity.IsActive  = _editPosition.IsActive;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _editPositionId = null;
+        await LoadPositions();
+    }
+
+    private async Task DeletePosition(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.JobPositions.FindAsync(id);
+        if (entity is null) return;
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _deletePositionId = null;
+        await LoadPositions();
+    }
+
+    private sealed class PositionForm
+    {
+        public string Title    { get; set; } = "";
+        public string Code     { get; set; } = "";
+        public bool   IsActive { get; set; } = true;
+    }
+}
