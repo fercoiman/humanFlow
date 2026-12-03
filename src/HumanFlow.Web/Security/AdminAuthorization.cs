@@ -19,6 +19,7 @@ public static class Policies
     public const string RecruitmentRead  = "perm:" + Permissions.RecruitmentRead;
     public const string MasterDataRead   = "perm:" + Permissions.MasterDataRead;
     public const string AuditRead        = "perm:" + Permissions.AuditRead;
+    public const string ReportsRead      = "perm:" + Permissions.ReportsRead;
 
     public static string For(string permission) => "perm:" + permission;
 }

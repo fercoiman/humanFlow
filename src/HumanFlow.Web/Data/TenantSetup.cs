@@ -46,6 +46,22 @@ public static class TenantSetup
         await db.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Tenants creados antes de los informes: los roles de sistema Analista RRHH y Auditor reciben "Ver informes".
+    /// </summary>
+    public static async Task EnsureSystemRolesCanReadReportsAsync(ApplicationDbContext db)
+    {
+        string[] names = [AnalystRoleName, AuditorRoleName];
+        var missing = await db.HumanFlowRoles
+            .Where(r => r.IsSystemRole && !r.IsDeleted && names.Contains(r.Name)
+                        && !db.RolePermissions.Any(rp => rp.RoleId == r.Id && rp.PermissionKey == Permissions.ReportsRead))
+            .Select(r => r.Id)
+            .ToListAsync();
+        if (missing.Count == 0) return;
+        db.RolePermissions.AddRange(missing.Select(id => new RolePermission { RoleId = id, PermissionKey = Permissions.ReportsRead }));
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>Países con generador de feriados nacionales.</summary>
     public static readonly IReadOnlySet<string> SeedableCountries = new HashSet<string> { "AR", "UY" };
 
