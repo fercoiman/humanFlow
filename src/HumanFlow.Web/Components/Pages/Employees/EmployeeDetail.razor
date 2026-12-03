@@ -9,6 +9,7 @@
 @using HumanFlow.Domain.Geography
 @using HumanFlow.Domain.Organization
 @using HumanFlow.Web.Data
+@using HumanFlow.Web.Components.Pages.Employees.Tabs
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbContext DbContext
 @inject NavigationManager Nav
@@ -788,321 +789,13 @@ else
     <!-- ══ TAB: CONTACTOS ══════════════════════════════════ -->
     @if (Tab == "contactos")
     {
-        <div class="hf-section">
-            <div class="hf-section-header">
-                <h2 class="hf-section-title">Contactos personales</h2>
-                @if (!_showContactForm)
-                {
-                    @if (Can(Permissions.EmployeesManage))
-                    {
-                        <button class="btn btn-primary btn-sm" @onclick="() => _showContactForm = true">+ Agregar contacto</button>
-                    }
-                }
-            </div>
-
-            @if (_contacts.Count == 0 && !_showContactForm)
-            {
-                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
-                    Sin contactos personales registrados.
-                </div>
-            }
-            else
-            {
-                <div class="hf-contact-grid">
-                    @foreach (var c in _contacts)
-                    {
-                        <div class="hf-contact-card">
-                            <div class="hf-contact-name">@c.FullName</div>
-                            <div class="hf-contact-rel">
-                                @RelationshipLabel(c.Relationship)
-                                @if (c.IsPrimaryEmergencyContact)
-                                {
-                                    <span class="hf-badge hf-badge-danger" style="margin-left:.375rem;font-size:.625rem">Emergencia</span>
-                                }
-                                else if (c.IsEmergencyContact)
-                                {
-                                    <span class="hf-badge hf-badge-warning" style="margin-left:.375rem;font-size:.625rem">Emergencia</span>
-                                }
-                            </div>
-                            @if (!string.IsNullOrEmpty(c.Phone))
-                            {
-                                <div class="hf-contact-detail">
-                                    <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.38 2 2 0 0 1 3.6 1.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.89a16 16 0 0 0 6.1 6.1l.94-.94a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                                    @c.Phone
-                                </div>
-                            }
-                            @if (!string.IsNullOrEmpty(c.Email))
-                            {
-                                <div class="hf-contact-detail">
-                                    <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                                    @c.Email
-                                </div>
-                            }
-                            @if (!string.IsNullOrEmpty(c.Notes))
-                            {
-                                <div style="font-size:.8125rem;color:var(--color-foreground-subtle);font-style:italic;margin-top:.125rem">@c.Notes</div>
-                            }
-                        </div>
-                    }
-                </div>
-            }
-
-            @if (_showContactForm)
-            {
-                <div class="hf-add-form">
-                    <p class="hf-add-form-title">Agregar contacto personal</p>
-                    <div class="hf-form-grid">
-                        <div>
-                            <label class="hf-field-label form-label">Nombre completo <span style="color:var(--color-destructive)">*</span></label>
-                            <input class="form-control form-control-sm" @bind="_cf.FullName" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Vínculo</label>
-                            <InputSelect TValue="ContactRelationship" @bind-Value="_cf.Relationship" class="form-select form-select-sm">
-                                @foreach (var r in Enum.GetValues<ContactRelationship>())
-                                {
-                                    <option value="@r">@RelationshipLabel(r)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Teléfono</label>
-                            <input class="form-control form-control-sm" @bind="_cf.Phone" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Email</label>
-                            <input class="form-control form-control-sm" type="email" @bind="_cf.Email" />
-                        </div>
-                        <div style="display:flex;flex-direction:column;gap:.5rem;justify-content:flex-end">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="chkEmergency" @bind="_cf.IsEmergencyContact" />
-                                <label class="form-check-label" for="chkEmergency" style="font-size:.875rem">Contacto de emergencia</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="chkPrimary" @bind="_cf.IsPrimaryEmergencyContact" />
-                                <label class="form-check-label" for="chkPrimary" style="font-size:.875rem">Principal de emergencia</label>
-                            </div>
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Notas</label>
-                            <textarea class="form-control form-control-sm" rows="2" @bind="_cf.Notes"></textarea>
-                        </div>
-                        @if (!string.IsNullOrEmpty(_contactError))
-                        {
-                            <div class="hf-alert-error">@_contactError</div>
-                        }
-                    </div>
-                    <div class="hf-form-actions">
-                        <button class="btn btn-primary btn-sm" @onclick="SaveContact">Guardar contacto</button>
-                        <button class="btn-hf-secondary" @onclick="() => { _showContactForm = false; _contactError = null; }">Cancelar</button>
-                    </div>
-                </div>
-            }
-        </div>
+        <EmployeeContactsTab Employee="_employee" Access="_access" Contacts="_contacts" OnChanged="LoadAll" />
     }
 
     <!-- ══ TAB: DESEMPEÑO ════════════════════════════════════ -->
     @if (Tab == "desempeno")
     {
-        <div class="hf-section">
-            <div class="hf-section-header">
-                <h2 class="hf-section-title">Evaluaciones de desempeño</h2>
-                @if (!_showReviewForm)
-                {
-                    @if (Can(Permissions.ReviewsManage))
-                    {
-                        <button class="btn btn-primary btn-sm" @onclick="() => _showReviewForm = true">+ Registrar evaluación</button>
-                    }
-                }
-            </div>
-
-            @if (_reviews.Count == 0 && !_showReviewForm)
-            {
-                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
-                    Sin evaluaciones de desempeño registradas.
-                </div>
-            }
-            else
-            {
-                <div class="hf-table-wrapper">
-                    <table class="hf-table">
-                        <thead>
-                            <tr>
-                                <th>Período</th>
-                                <th>Fecha</th>
-                                <th>Evaluador</th>
-                                <th>Calificación</th>
-                                <th>Estado</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var rev in _reviews.OrderByDescending(r => r.PeriodYear).ThenByDescending(r => r.PeriodNumber))
-                            {
-                                var isExpanded = _expandedReviewId == rev.Id;
-                                <tr>
-                                    <td style="font-weight:600">@rev.PeriodLabel</td>
-                                    <td style="color:var(--color-foreground-muted)">@rev.ReviewDate.ToString("dd/MM/yyyy")</td>
-                                    <td style="color:var(--color-foreground-muted)">@GetEmployeeName(rev.ReviewerEmployeeId)</td>
-                                    <td><span class="@RatingClass(rev.OverallRating)">@RatingLabel(rev.OverallRating)</span></td>
-                                    <td><span class="@ReviewStatusClass(rev.Status)">@ReviewStatusLabel(rev.Status)</span></td>
-                                    <td style="text-align:right">
-                                        <button class="btn-hf-secondary" style="padding:.25rem .75rem;font-size:.75rem"
-                                                @onclick="() => ToggleReview(rev.Id)">
-                                            @(isExpanded ? "Cerrar" : "Ver detalles")
-                                        </button>
-                                    </td>
-                                </tr>
-                                @if (isExpanded)
-                                {
-                                    <tr>
-                                        <td colspan="6" style="padding:0">
-                                            <div class="hf-review-detail">
-                                                <div class="hf-field-grid" style="padding:0">
-                                                    @if (!string.IsNullOrEmpty(rev.StrengthsNotes))
-                                                    {
-                                                        <div class="hf-field hf-form-grid-full">
-                                                            <span class="hf-field-label">Fortalezas</span>
-                                                            <span class="hf-field-value">@rev.StrengthsNotes</span>
-                                                        </div>
-                                                    }
-                                                    @if (!string.IsNullOrEmpty(rev.ImprovementNotes))
-                                                    {
-                                                        <div class="hf-field hf-form-grid-full">
-                                                            <span class="hf-field-label">Áreas de mejora</span>
-                                                            <span class="hf-field-value">@rev.ImprovementNotes</span>
-                                                        </div>
-                                                    }
-                                                    @if (!string.IsNullOrEmpty(rev.GoalsNotes))
-                                                    {
-                                                        <div class="hf-field hf-form-grid-full">
-                                                            <span class="hf-field-label">Objetivos próximo período</span>
-                                                            <span class="hf-field-value">@rev.GoalsNotes</span>
-                                                        </div>
-                                                    }
-                                                    @if (rev.AcknowledgedDate.HasValue)
-                                                    {
-                                                        <FieldView Label="Reconocida el" Value="@rev.AcknowledgedDate.Value.ToString("dd/MM/yyyy")" />
-                                                        @if (!string.IsNullOrEmpty(rev.AcknowledgementNotes))
-                                                        {
-                                                            <div class="hf-field hf-form-grid-full">
-                                                                <span class="hf-field-label">Nota de reconocimiento</span>
-                                                                <span class="hf-field-value">@rev.AcknowledgementNotes</span>
-                                                            </div>
-                                                        }
-                                                    }
-                                                </div>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                }
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-
-            @if (_showReviewForm)
-            {
-                <div class="hf-add-form">
-                    <p class="hf-add-form-title">Registrar evaluación de desempeño</p>
-                    <div class="hf-form-grid">
-                        <div>
-                            <label class="hf-field-label form-label">Tipo de período</label>
-                            <InputSelect TValue="ReviewPeriodType" @bind-Value="_rf.PeriodType" class="form-select form-select-sm">
-                                <option value="@ReviewPeriodType.Annual">Anual</option>
-                                <option value="@ReviewPeriodType.SemiAnnual">Semestral</option>
-                                <option value="@ReviewPeriodType.Quarterly">Trimestral</option>
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Año</label>
-                            <input class="form-control form-control-sm" type="number" min="2000" max="2100" @bind="_rf.PeriodYear" />
-                        </div>
-                        @if (_rf.PeriodType == ReviewPeriodType.SemiAnnual)
-                        {
-                            <div>
-                                <label class="hf-field-label form-label">Semestre</label>
-                                <select class="form-select form-select-sm" @bind="_rf.PeriodNumber">
-                                    <option value="1">1er Semestre</option>
-                                    <option value="2">2do Semestre</option>
-                                </select>
-                            </div>
-                        }
-                        else if (_rf.PeriodType == ReviewPeriodType.Quarterly)
-                        {
-                            <div>
-                                <label class="hf-field-label form-label">Trimestre</label>
-                                <select class="form-select form-select-sm" @bind="_rf.PeriodNumber">
-                                    <option value="1">1er Trimestre</option>
-                                    <option value="2">2do Trimestre</option>
-                                    <option value="3">3er Trimestre</option>
-                                    <option value="4">4to Trimestre</option>
-                                </select>
-                            </div>
-                        }
-                        <div>
-                            <label class="hf-field-label form-label">Fecha de evaluación <span style="color:var(--color-destructive)">*</span></label>
-                            <HfInputDate TValue="DateOnly" @bind-Value="_rf.ReviewDate" class="form-control form-control-sm" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Evaluador</label>
-                            <select class="form-select form-select-sm" @bind="_rf.ReviewerEmployeeId">
-                                <option value="">— Sin asignar —</option>
-                                @foreach (var emp in _allEmployees)
-                                {
-                                    <option value="@emp.Id">@emp.FullName</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Calificación global <span style="color:var(--color-destructive)">*</span></label>
-                            <InputSelect TValue="ReviewRating" @bind-Value="_rf.OverallRating" class="form-select form-select-sm">
-                                @foreach (var r in Enum.GetValues<ReviewRating>())
-                                {
-                                    <option value="@r">@RatingLabel(r)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Estado</label>
-                            <InputSelect TValue="ReviewStatus" @bind-Value="_rf.Status" class="form-select form-select-sm">
-                                <option value="@ReviewStatus.Draft">Borrador</option>
-                                <option value="@ReviewStatus.Completed">Completada</option>
-                                <option value="@ReviewStatus.Acknowledged">Reconocida</option>
-                            </InputSelect>
-                        </div>
-                        @if (_rf.Status == ReviewStatus.Acknowledged)
-                        {
-                            <div>
-                                <label class="hf-field-label form-label">Fecha de reconocimiento</label>
-                                <HfInputDate TValue="DateOnly?" @bind-Value="_rf.AcknowledgedDate" class="form-control form-control-sm" />
-                            </div>
-                        }
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Fortalezas</label>
-                            <textarea class="form-control form-control-sm" rows="2" @bind="_rf.StrengthsNotes"></textarea>
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Áreas de mejora</label>
-                            <textarea class="form-control form-control-sm" rows="2" @bind="_rf.ImprovementNotes"></textarea>
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Objetivos próximo período</label>
-                            <textarea class="form-control form-control-sm" rows="2" @bind="_rf.GoalsNotes"></textarea>
-                        </div>
-                        @if (!string.IsNullOrEmpty(_reviewError))
-                        {
-                            <div class="hf-alert-error">@_reviewError</div>
-                        }
-                    </div>
-                    <div class="hf-form-actions">
-                        <button class="btn btn-primary btn-sm" @onclick="SaveReview">Guardar evaluación</button>
-                        <button class="btn-hf-secondary" @onclick="() => { _showReviewForm = false; _reviewError = null; }">Cancelar</button>
-                    </div>
-                </div>
-            }
-        </div>
+        <EmployeeReviewsTab Employee="_employee" Access="_access" Reviews="_reviews" Employees="_allEmployees" OnChanged="LoadAll" />
     }
 
     <!-- ══ TAB: DESVINCULACIÓN ══════════════════════════════ -->
@@ -1348,169 +1041,7 @@ else
     <!-- ══ TAB: COMPENSACIONES ════════════════════════════ -->
     @if (Tab == "compensaciones" && Can(Permissions.CompensationRead))
     {
-        <div class="hf-section">
-            <div class="hf-section-header">
-                <h2 class="hf-section-title">Compensaciones</h2>
-                @if (!_showSalaryForm)
-                {
-                    @if (Can(Permissions.CompensationManage))
-                    {
-                        <button class="btn btn-primary btn-sm" @onclick="()=>{ _showSalaryForm=true; _sf=new(); _salaryError=null; }">
-                            + Registrar cambio
-                        </button>
-                    }
-                }
-            </div>
-
-            @* Sueldo actual *@
-            @{ var current = _salaries.OrderByDescending(s => s.EffectiveDate).FirstOrDefault(); }
-            @if (current is not null)
-            {
-                <div class="hf-add-form mb-3" style="background:var(--color-primary-subtle,#eff6ff)">
-                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-                        <div>
-                            <div class="text-muted small mb-1">Sueldo actual — desde @current.EffectiveDate.ToString("dd/MM/yyyy")</div>
-                            <div style="font-size:1.35rem;font-weight:700">
-                                @(current.IsUSD ? $"USD {current.GrossAmount:N2}" : $"$ {current.GrossAmountARS:N0}")
-                            </div>
-                            <div class="text-muted small mt-1">
-                                ≈ USD @current.GrossAmountUSD.ToString("N2") &nbsp;·&nbsp;
-                                TC @SalaryRateLabel(current.ExchangeRateType) $@current.ExchangeRate.ToString("N2")
-                            </div>
-                        </div>
-                        <span class="hf-badge hf-badge-primary">@SalaryReasonLabel(current.ChangeReason)</span>
-                    </div>
-                </div>
-            }
-
-            @* Formulario alta *@
-            @if (_showSalaryForm)
-            {
-                <div class="hf-add-form mb-3">
-                    <div class="hf-add-form-title">Registrar cambio salarial</div>
-                    @if (!string.IsNullOrEmpty(_salaryError))
-                    {
-                        <div class="hf-alert-error mb-2">@_salaryError</div>
-                    }
-                    <div class="hf-form-grid">
-                        <div>
-                            <label class="hf-field-label form-label">Fecha de vigencia *</label>
-                            <HfInputDate TValue="DateOnly" @bind-Value="_sf.EffectiveDate" class="form-control form-control-sm" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Motivo *</label>
-                            <InputSelect TValue="SalaryChangeReason" @bind-Value="_sf.ChangeReason" class="form-select form-select-sm">
-                                @foreach (var r in Enum.GetValues<SalaryChangeReason>())
-                                {
-                                    <option value="@r">@SalaryReasonLabel(r)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Moneda *</label>
-                            <div class="d-flex gap-2 mt-1">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" id="salARS" name="salCurrency"
-                                           checked="@(!_sf.IsUSD)" @onchange="()=>_sf.IsUSD=false" />
-                                    <label class="form-check-label" for="salARS">ARS</label>
-                                </div>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" id="salUSD" name="salCurrency"
-                                           checked="@(_sf.IsUSD)" @onchange="()=>_sf.IsUSD=true" />
-                                    <label class="form-check-label" for="salUSD">USD</label>
-                                </div>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Importe bruto *</label>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text">@(_sf.IsUSD ? "USD" : "$")</span>
-                                <input class="form-control form-control-sm" type="number" min="0" step="0.01"
-                                       @bind="_sf.GrossAmount" @bind:event="oninput" />
-                            </div>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Tipo de cambio</label>
-                            <InputSelect TValue="ExchangeRateType" @bind-Value="_sf.ExchangeRateType" class="form-select form-select-sm">
-                                @foreach (var t in Enum.GetValues<ExchangeRateType>())
-                                {
-                                    <option value="@t">@SalaryRateLabel(t)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Valor TC (ARS por USD)</label>
-                            <input class="form-control form-control-sm" type="number" min="0" step="0.01"
-                                   @bind="_sf.ExchangeRate" @bind:event="oninput" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Equivalente USD (calculado)</label>
-                            <input class="form-control form-control-sm" readonly
-                                   value="@(_sf.ExchangeRate > 0 ? (_sf.IsUSD ? _sf.GrossAmount : _sf.GrossAmount / _sf.ExchangeRate).ToString("N2") : "—")" />
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Notas</label>
-                            <textarea class="form-control form-control-sm" rows="2"
-                                      @bind="_sf.Notes" @bind:event="oninput"></textarea>
-                        </div>
-                    </div>
-                    <div class="hf-form-actions">
-                        <button class="btn btn-primary btn-sm" @onclick="SaveSalary">Guardar</button>
-                        <button class="btn-hf-secondary" @onclick="()=>{ _showSalaryForm=false; _salaryError=null; }">Cancelar</button>
-                    </div>
-                </div>
-            }
-
-            @* Historial *@
-            @if (_salaries.Count == 0 && !_showSalaryForm)
-            {
-                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
-                    Sin historial de compensaciones registrado.
-                </div>
-            }
-            else if (_salaries.Count > 0)
-            {
-                <div class="hf-table-wrapper">
-                    <table class="hf-table">
-                        <thead>
-                            <tr>
-                                <th>Vigente desde</th>
-                                <th>Importe</th>
-                                <th>Equivalente USD</th>
-                                <th>TC</th>
-                                <th>Motivo</th>
-                                <th>Notas</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var s in _salaries.OrderByDescending(x => x.EffectiveDate))
-                            {
-                                <tr>
-                                    <td><span class="hf-table-code">@s.EffectiveDate.ToString("dd/MM/yyyy")</span></td>
-                                    <td style="font-weight:600">
-                                        @(s.IsUSD ? $"USD {s.GrossAmount:N2}" : $"$ {s.GrossAmountARS:N0}")
-                                    </td>
-                                    <td style="color:var(--color-foreground-muted)">USD @s.GrossAmountUSD.ToString("N2")</td>
-                                    <td style="color:var(--color-foreground-muted)">
-                                        @SalaryRateLabel(s.ExchangeRateType) $@s.ExchangeRate.ToString("N2")
-                                    </td>
-                                    <td><span class="hf-badge hf-badge-neutral">@SalaryReasonLabel(s.ChangeReason)</span></td>
-                                    <td style="color:var(--color-foreground-muted);font-size:.8125rem">@s.Notes</td>
-                                    <td style="text-align:right">
-                                        @if (Can(Permissions.CompensationManage))
-                                        {
-                                            <button class="btn btn-xs btn-outline-danger"
-                                                    @onclick="()=>DeleteSalary(s.Id)">✕</button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </div>
+        <EmployeeSalaryTab Employee="_employee" Access="_access" Salaries="_salaries" OnChanged="LoadAll" />
     }
 }
 
@@ -1538,6 +1069,7 @@ else
     private Employee? _employee;
     private List<PositionHistory> _positions = [];
     private List<EmployeeContact> _contacts = [];
+    private List<PerformanceReview> _reviews = [];
     private TerminationRecord? _termination;
 
     private List<JobPosition> _jobPositions = [];
@@ -1547,11 +1079,6 @@ else
     private List<City>          _cities     = [];
     private List<Locality>      _localities = [];
     private List<SalaryHistory> _salaries   = [];
-
-    // ── Form: salary ──────────────────────────────────────
-    private bool _showSalaryForm;
-    private string? _salaryError;
-    private SalaryForm _sf = new();
 
     private string _currentPositionLabel = "";
     private string _currentUnitLabel = "";
@@ -1565,18 +1092,6 @@ else
     private bool _showPosForm;
     private string? _posError;
     private PositionForm _pf = new();
-
-    // ── Form: contact ─────────────────────────────────────
-    private bool _showContactForm;
-    private string? _contactError;
-    private ContactForm _cf = new();
-
-    // ── Form: performance review ─────────────────────────
-    private List<PerformanceReview> _reviews = [];
-    private bool _showReviewForm;
-    private string? _reviewError;
-    private ReviewForm _rf = new();
-    private Guid? _expandedReviewId;
 
     // ── Form: termination ────────────────────────────────
     private string? _terminationError;
@@ -1730,76 +1245,11 @@ else
     {
         Tab = tab;
         _showPosForm = false;
-        _showContactForm = false;
-        _showReviewForm = false;
-        _showSalaryForm = false;
         _editingPersonal = false;
-        _expandedReviewId = null;
-        _personalError = _posError = _contactError = _reviewError = _terminationError = _salaryError = null;
+        _personalError = _posError = _terminationError = null;
     }
 
     // ── Compensaciones ────────────────────────────────────
-    private async Task SaveSalary()
-    {
-        if (!await Authorize(Permissions.CompensationManage)) return;
-        _salaryError = null;
-        if (_sf.EffectiveDate == default)          { _salaryError = "La fecha de vigencia es obligatoria."; return; }
-        if (_sf.GrossAmount <= 0)                  { _salaryError = "El importe debe ser mayor a cero."; return; }
-        if (_sf.ExchangeRate <= 0)                 { _salaryError = "El tipo de cambio debe ser mayor a cero."; return; }
-
-        var amountARS = _sf.IsUSD ? _sf.GrossAmount * _sf.ExchangeRate : _sf.GrossAmount;
-        var amountUSD = _sf.IsUSD ? _sf.GrossAmount : _sf.GrossAmount / _sf.ExchangeRate;
-
-        DbContext.SalaryHistories.Add(new SalaryHistory
-        {
-            TenantId         = _employee!.TenantId,
-            EmployeeId       = _employee.Id,
-            EffectiveDate    = _sf.EffectiveDate,
-            IsUSD            = _sf.IsUSD,
-            GrossAmount      = _sf.GrossAmount,
-            ExchangeRateType = _sf.ExchangeRateType,
-            ExchangeRate     = _sf.ExchangeRate,
-            GrossAmountARS   = Math.Round(amountARS, 2),
-            GrossAmountUSD   = Math.Round(amountUSD, 2),
-            ChangeReason     = _sf.ChangeReason,
-            Notes            = string.IsNullOrWhiteSpace(_sf.Notes) ? null : _sf.Notes.Trim()
-        });
-        await DbContext.SaveChangesAsync();
-        _showSalaryForm = false;
-        _sf = new();
-        await LoadAll();
-    }
-
-    private async Task DeleteSalary(Guid id)
-    {
-        if (!await Authorize(Permissions.CompensationManage)) return;
-        var entity = await DbContext.SalaryHistories.FindAsync(id);
-        if (entity is null) return;
-        entity.IsDeleted = true;
-        entity.UpdatedAt = DateTimeOffset.UtcNow;
-        await DbContext.SaveChangesAsync();
-        await LoadAll();
-    }
-
-    private static string SalaryReasonLabel(SalaryChangeReason r) => r switch
-    {
-        SalaryChangeReason.Ingreso      => "Ingreso",
-        SalaryChangeReason.Paritaria    => "Paritaria",
-        SalaryChangeReason.Promocion    => "Promoción",
-        SalaryChangeReason.Revision     => "Revisión",
-        SalaryChangeReason.CambioMoneda => "Cambio de moneda",
-        SalaryChangeReason.Correccion   => "Corrección",
-        _                               => r.ToString()
-    };
-
-    private static string SalaryRateLabel(ExchangeRateType t) => t switch
-    {
-        ExchangeRateType.Oficial => "Oficial",
-        ExchangeRateType.MEP     => "MEP",
-        ExchangeRateType.Blue    => "Blue",
-        ExchangeRateType.Otro    => "Otro",
-        _                        => t.ToString()
-    };
 
     // ── Personal data edit ────────────────────────────────
     private void StartEditPersonal()
@@ -1958,34 +1408,6 @@ else
     }
 
     // ── Contact ───────────────────────────────────────────
-    private async Task SaveContact()
-    {
-        if (!await Authorize(Permissions.EmployeesManage)) return;
-        _contactError = null;
-        if (string.IsNullOrWhiteSpace(_cf.FullName))
-        {
-            _contactError = "El nombre del contacto es obligatorio.";
-            return;
-        }
-
-        DbContext.EmployeeContacts.Add(new EmployeeContact
-        {
-            TenantId = _employee!.TenantId,
-            EmployeeId = _employee.Id,
-            FullName = _cf.FullName.Trim(),
-            Relationship = _cf.Relationship,
-            Phone = _cf.Phone,
-            Email = _cf.Email,
-            IsEmergencyContact = _cf.IsEmergencyContact || _cf.IsPrimaryEmergencyContact,
-            IsPrimaryEmergencyContact = _cf.IsPrimaryEmergencyContact,
-            Notes = _cf.Notes
-        });
-
-        await DbContext.SaveChangesAsync();
-        _showContactForm = false;
-        _cf = new ContactForm();
-        await LoadAll();
-    }
 
     // ── Termination ───────────────────────────────────────
     private async Task SaveTermination(bool force = false)
@@ -2123,7 +1545,7 @@ else
         entries.AddRange(_positions.Select(p => new TimelineEntry(p.StartDate, TimelineKind.Position,
             $"{ReasonLabel(p.Reason)}: {PositionText(p)}", p.Notes)));
         entries.AddRange(_reviews.Select(r => new TimelineEntry(r.ReviewDate, TimelineKind.Review,
-            $"Evaluación de desempeño {r.PeriodYear}", RatingLabel(r.OverallRating))));
+            $"Evaluación de desempeño {r.PeriodYear}", EmployeeLabels.Rating(r.OverallRating))));
         entries.AddRange(events.Select(e => new TimelineEntry(
             DateOnly.FromDateTime(e.OccurredAt.ToLocalTime().DateTime), TimelineKind.Event, e.Title, e.Description)));
         foreach (var l in _leaves)
@@ -2139,7 +1561,7 @@ else
             $"Baja — {ExitTypeLabel(t.ExitType)}", t.Reason)));
 
         var salaries = _salaries.Select(s => new SalaryPoint(
-            s.EffectiveDate, SalaryReasonLabel(s.ChangeReason), s.GrossAmountARS, s.GrossAmountUSD));
+            s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason), s.GrossAmountARS, s.GrossAmountUSD));
         _timeline = EmployeeTimeline.Build(entries, salaries).ToList();
         if (Can(Permissions.CompensationRead))
         {
@@ -2714,7 +2136,6 @@ else
         _                     => t.ToString()
     };
 
-
     private static string SeniorityOptionLabel(SeniorityOnRehire o) => o switch
     {
         SeniorityOnRehire.KeepOriginal => "Mantener la antigüedad original",
@@ -2749,52 +2170,6 @@ else
     };
 
     // ── Performance review ────────────────────────────────
-    private void ToggleReview(Guid id) =>
-        _expandedReviewId = _expandedReviewId == id ? (Guid?)null : id;
-
-    private async Task SaveReview()
-    {
-        if (!await Authorize(Permissions.ReviewsManage)) return;
-        _reviewError = null;
-        if (_rf.ReviewDate == default)
-        {
-            _reviewError = "La fecha de evaluación es obligatoria.";
-            return;
-        }
-
-        var periodNum = _rf.PeriodType == ReviewPeriodType.Annual ? 1 : _rf.PeriodNumber;
-        var duplicate = _reviews.Any(r =>
-            r.PeriodType == _rf.PeriodType &&
-            r.PeriodYear == _rf.PeriodYear &&
-            r.PeriodNumber == periodNum);
-        if (duplicate)
-        {
-            _reviewError = "Ya existe una evaluación registrada para ese período.";
-            return;
-        }
-
-        DbContext.PerformanceReviews.Add(new PerformanceReview
-        {
-            TenantId = _employee!.TenantId,
-            EmployeeId = _employee.Id,
-            PeriodType = _rf.PeriodType,
-            PeriodYear = _rf.PeriodYear,
-            PeriodNumber = periodNum,
-            ReviewDate = _rf.ReviewDate,
-            ReviewerEmployeeId = ToGuid(_rf.ReviewerEmployeeId),
-            OverallRating = _rf.OverallRating,
-            StrengthsNotes = _rf.StrengthsNotes,
-            ImprovementNotes = _rf.ImprovementNotes,
-            GoalsNotes = _rf.GoalsNotes,
-            Status = _rf.Status,
-            AcknowledgedDate = _rf.Status == ReviewStatus.Acknowledged ? _rf.AcknowledgedDate : null
-        });
-
-        await DbContext.SaveChangesAsync();
-        _showReviewForm = false;
-        _rf = new ReviewForm();
-        await LoadAll();
-    }
 
     // ── Lookup helpers ────────────────────────────────────
     private string GetPositionTitle(Guid? id) =>
@@ -2850,18 +2225,6 @@ else
         _                                => r.ToString()
     };
 
-    private static string RelationshipLabel(ContactRelationship r) => r switch
-    {
-        ContactRelationship.Mother  => "Madre",
-        ContactRelationship.Father  => "Padre",
-        ContactRelationship.Spouse  => "Cónyuge",
-        ContactRelationship.Child   => "Hijo/a",
-        ContactRelationship.Sibling => "Hermano/a",
-        ContactRelationship.Partner => "Pareja",
-        ContactRelationship.Friend  => "Amigo/a",
-        _                           => "Otro"
-    };
-
     private static string ExitTypeLabel(ExitType e) => e switch
     {
         ExitType.Voluntary      => "Renuncia voluntaria",
@@ -2905,28 +2268,6 @@ else
         public DateOnly StartDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
         public PositionChangeReason Reason { get; set; } = PositionChangeReason.Hire;
         public string? Notes { get; set; }
-    }
-
-    private sealed class ContactForm
-    {
-        public string FullName { get; set; } = "";
-        public ContactRelationship Relationship { get; set; } = ContactRelationship.Other;
-        public string? Phone { get; set; }
-        public string? Email { get; set; }
-        public bool IsEmergencyContact { get; set; }
-        public bool IsPrimaryEmergencyContact { get; set; }
-        public string? Notes { get; set; }
-    }
-
-    private sealed class SalaryForm
-    {
-        public DateOnly          EffectiveDate    { get; set; } = DateOnly.FromDateTime(DateTime.Today);
-        public bool              IsUSD            { get; set; }
-        public decimal           GrossAmount      { get; set; }
-        public ExchangeRateType  ExchangeRateType { get; set; } = ExchangeRateType.Oficial;
-        public decimal           ExchangeRate     { get; set; }
-        public SalaryChangeReason ChangeReason    { get; set; } = SalaryChangeReason.Ingreso;
-        public string?           Notes            { get; set; }
     }
 
     private sealed record LinkableApplication(Guid Id, string Label, string EventText);
@@ -2992,54 +2333,4 @@ else
         public decimal? ConventionCap { get; set; }
     }
 
-    private static string RatingClass(ReviewRating r) => r switch
-    {
-        ReviewRating.BelowExpectations   => "hf-badge hf-badge-danger",
-        ReviewRating.NeedsImprovement    => "hf-badge hf-badge-warning",
-        ReviewRating.MeetsExpectations   => "hf-badge hf-badge-primary",
-        ReviewRating.ExceedsExpectations => "hf-badge hf-badge-success",
-        ReviewRating.Outstanding         => "hf-badge hf-badge-purple",
-        _                                => "hf-badge hf-badge-neutral"
-    };
-
-    private static string RatingLabel(ReviewRating r) => r switch
-    {
-        ReviewRating.BelowExpectations   => "Muy por debajo",
-        ReviewRating.NeedsImprovement    => "Por debajo",
-        ReviewRating.MeetsExpectations   => "Cumple",
-        ReviewRating.ExceedsExpectations => "Supera",
-        ReviewRating.Outstanding         => "Sobresaliente",
-        _                                => r.ToString()
-    };
-
-    private static string ReviewStatusClass(ReviewStatus s) => s switch
-    {
-        ReviewStatus.Draft        => "hf-badge hf-badge-neutral",
-        ReviewStatus.Completed    => "hf-badge hf-badge-primary",
-        ReviewStatus.Acknowledged => "hf-badge hf-badge-success",
-        _                         => "hf-badge hf-badge-neutral"
-    };
-
-    private static string ReviewStatusLabel(ReviewStatus s) => s switch
-    {
-        ReviewStatus.Draft        => "Borrador",
-        ReviewStatus.Completed    => "Completada",
-        ReviewStatus.Acknowledged => "Reconocida",
-        _                         => s.ToString()
-    };
-
-    private sealed class ReviewForm
-    {
-        public ReviewPeriodType PeriodType { get; set; } = ReviewPeriodType.Annual;
-        public int PeriodYear { get; set; } = DateTime.Today.Year;
-        public int PeriodNumber { get; set; } = 1;
-        public DateOnly ReviewDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
-        public string ReviewerEmployeeId { get; set; } = "";
-        public ReviewRating OverallRating { get; set; } = ReviewRating.MeetsExpectations;
-        public string? StrengthsNotes { get; set; }
-        public string? ImprovementNotes { get; set; }
-        public string? GoalsNotes { get; set; }
-        public ReviewStatus Status { get; set; } = ReviewStatus.Draft;
-        public DateOnly? AcknowledgedDate { get; set; }
-    }
 }

@@ -1,0 +1,226 @@
+@* Pestaña Compensaciones: sueldo vigente, alta de cambios salariales e historial. *@
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Compensaciones</h2>
+        @if (!_showSalaryForm)
+        {
+            @if (Can(Permissions.CompensationManage))
+            {
+                <button class="btn btn-primary btn-sm" @onclick="()=>{ _showSalaryForm=true; _sf=new(); _salaryError=null; }">
+                    + Registrar cambio
+                </button>
+            }
+        }
+    </div>
+
+    @* Sueldo actual *@
+    @{ var current = Salaries.OrderByDescending(s => s.EffectiveDate).FirstOrDefault(); }
+    @if (current is not null)
+    {
+        <div class="hf-add-form mb-3" style="background:var(--color-primary-subtle,#eff6ff)">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                    <div class="text-muted small mb-1">Sueldo actual — desde @current.EffectiveDate.ToString("dd/MM/yyyy")</div>
+                    <div style="font-size:1.35rem;font-weight:700">
+                        @(current.IsUSD ? $"USD {current.GrossAmount:N2}" : $"$ {current.GrossAmountARS:N0}")
+                    </div>
+                    <div class="text-muted small mt-1">
+                        ≈ USD @current.GrossAmountUSD.ToString("N2") &nbsp;·&nbsp;
+                        TC @EmployeeLabels.SalaryRate(current.ExchangeRateType) $@current.ExchangeRate.ToString("N2")
+                    </div>
+                </div>
+                <span class="hf-badge hf-badge-primary">@EmployeeLabels.SalaryReason(current.ChangeReason)</span>
+            </div>
+        </div>
+    }
+
+    @* Formulario alta *@
+    @if (_showSalaryForm)
+    {
+        <div class="hf-add-form mb-3">
+            <div class="hf-add-form-title">Registrar cambio salarial</div>
+            @if (!string.IsNullOrEmpty(_salaryError))
+            {
+                <div class="hf-alert-error mb-2">@_salaryError</div>
+            }
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Fecha de vigencia *</label>
+                    <HfInputDate TValue="DateOnly" @bind-Value="_sf.EffectiveDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Motivo *</label>
+                    <InputSelect TValue="SalaryChangeReason" @bind-Value="_sf.ChangeReason" class="form-select form-select-sm">
+                        @foreach (var r in Enum.GetValues<SalaryChangeReason>())
+                        {
+                            <option value="@r">@EmployeeLabels.SalaryReason(r)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Moneda *</label>
+                    <div class="d-flex gap-2 mt-1">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" id="salARS" name="salCurrency"
+                                   checked="@(!_sf.IsUSD)" @onchange="()=>_sf.IsUSD=false" />
+                            <label class="form-check-label" for="salARS">ARS</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" id="salUSD" name="salCurrency"
+                                   checked="@(_sf.IsUSD)" @onchange="()=>_sf.IsUSD=true" />
+                            <label class="form-check-label" for="salUSD">USD</label>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Importe bruto *</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">@(_sf.IsUSD ? "USD" : "$")</span>
+                        <input class="form-control form-control-sm" type="number" min="0" step="0.01"
+                               @bind="_sf.GrossAmount" @bind:event="oninput" />
+                    </div>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Tipo de cambio</label>
+                    <InputSelect TValue="ExchangeRateType" @bind-Value="_sf.ExchangeRateType" class="form-select form-select-sm">
+                        @foreach (var t in Enum.GetValues<ExchangeRateType>())
+                        {
+                            <option value="@t">@EmployeeLabels.SalaryRate(t)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Valor TC (ARS por USD)</label>
+                    <input class="form-control form-control-sm" type="number" min="0" step="0.01"
+                           @bind="_sf.ExchangeRate" @bind:event="oninput" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Equivalente USD (calculado)</label>
+                    <input class="form-control form-control-sm" readonly
+                           value="@(_sf.ExchangeRate > 0 ? (_sf.IsUSD ? _sf.GrossAmount : _sf.GrossAmount / _sf.ExchangeRate).ToString("N2") : "—")" />
+                </div>
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Notas</label>
+                    <textarea class="form-control form-control-sm" rows="2"
+                              @bind="_sf.Notes" @bind:event="oninput"></textarea>
+                </div>
+            </div>
+            <div class="hf-form-actions">
+                <button class="btn btn-primary btn-sm" @onclick="SaveSalary">Guardar</button>
+                <button class="btn-hf-secondary" @onclick="()=>{ _showSalaryForm=false; _salaryError=null; }">Cancelar</button>
+            </div>
+        </div>
+    }
+
+    @* Historial *@
+    @if (Salaries.Count == 0 && !_showSalaryForm)
+    {
+        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+            Sin historial de compensaciones registrado.
+        </div>
+    }
+    else if (Salaries.Count > 0)
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr>
+                        <th>Vigente desde</th>
+                        <th>Importe</th>
+                        <th>Equivalente USD</th>
+                        <th>TC</th>
+                        <th>Motivo</th>
+                        <th>Notas</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Salaries.OrderByDescending(x => x.EffectiveDate))
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@s.EffectiveDate.ToString("dd/MM/yyyy")</span></td>
+                            <td style="font-weight:600">
+                                @(s.IsUSD ? $"USD {s.GrossAmount:N2}" : $"$ {s.GrossAmountARS:N0}")
+                            </td>
+                            <td style="color:var(--color-foreground-muted)">USD @s.GrossAmountUSD.ToString("N2")</td>
+                            <td style="color:var(--color-foreground-muted)">
+                                @EmployeeLabels.SalaryRate(s.ExchangeRateType) $@s.ExchangeRate.ToString("N2")
+                            </td>
+                            <td><span class="hf-badge hf-badge-neutral">@EmployeeLabels.SalaryReason(s.ChangeReason)</span></td>
+                            <td style="color:var(--color-foreground-muted);font-size:.8125rem">@s.Notes</td>
+                            <td style="text-align:right">
+                                @if (Can(Permissions.CompensationManage))
+                                {
+                                    <button class="btn btn-xs btn-outline-danger"
+                                            @onclick="()=>DeleteSalary(s.Id)">✕</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<SalaryHistory> Salaries { get; set; } = [];
+
+    private bool _showSalaryForm;
+    private string? _salaryError;
+    private SalaryForm _sf = new();
+
+    private async Task SaveSalary()
+    {
+        if (!await AllowedAsync(Permissions.CompensationManage)) { _salaryError = NoPermission; return; }
+        _salaryError = null;
+        if (_sf.EffectiveDate == default)          { _salaryError = "La fecha de vigencia es obligatoria."; return; }
+        if (_sf.GrossAmount <= 0)                  { _salaryError = "El importe debe ser mayor a cero."; return; }
+        if (_sf.ExchangeRate <= 0)                 { _salaryError = "El tipo de cambio debe ser mayor a cero."; return; }
+
+        var amountARS = _sf.IsUSD ? _sf.GrossAmount * _sf.ExchangeRate : _sf.GrossAmount;
+        var amountUSD = _sf.IsUSD ? _sf.GrossAmount : _sf.GrossAmount / _sf.ExchangeRate;
+
+        DbContext.SalaryHistories.Add(new SalaryHistory
+        {
+            TenantId         = Employee.TenantId,
+            EmployeeId       = Employee.Id,
+            EffectiveDate    = _sf.EffectiveDate,
+            IsUSD            = _sf.IsUSD,
+            GrossAmount      = _sf.GrossAmount,
+            ExchangeRateType = _sf.ExchangeRateType,
+            ExchangeRate     = _sf.ExchangeRate,
+            GrossAmountARS   = Math.Round(amountARS, 2),
+            GrossAmountUSD   = Math.Round(amountUSD, 2),
+            ChangeReason     = _sf.ChangeReason,
+            Notes            = string.IsNullOrWhiteSpace(_sf.Notes) ? null : _sf.Notes.Trim()
+        });
+        await DbContext.SaveChangesAsync();
+        _showSalaryForm = false;
+        _sf = new();
+        await ReloadAsync();
+    }
+
+    private async Task DeleteSalary(Guid id)
+    {
+        if (!await AllowedAsync(Permissions.CompensationManage)) { _salaryError = NoPermission; return; }
+        var entity = await DbContext.SalaryHistories.FindAsync(id);
+        if (entity is null) return;
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await ReloadAsync();
+    }
+
+    private sealed class SalaryForm
+    {
+        public DateOnly          EffectiveDate    { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public bool              IsUSD            { get; set; }
+        public decimal           GrossAmount      { get; set; }
+        public ExchangeRateType  ExchangeRateType { get; set; } = ExchangeRateType.Oficial;
+        public decimal           ExchangeRate     { get; set; }
+        public SalaryChangeReason ChangeReason    { get; set; } = SalaryChangeReason.Ingreso;
+        public string?           Notes            { get; set; }
+    }
+}
