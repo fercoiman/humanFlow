@@ -782,6 +782,9 @@ namespace HumanFlow.Web.Data.Migrations
                     b.Property<string>("CreatedByUserId")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("Currency")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly>("EffectiveDate")
                         .HasColumnType("date");
 
@@ -797,7 +800,7 @@ namespace HumanFlow.Web.Data.Migrations
                     b.Property<decimal>("GrossAmount")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<decimal>("GrossAmountARS")
+                    b.Property<decimal>("GrossAmountLocal")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("GrossAmountUSD")
@@ -806,8 +809,8 @@ namespace HumanFlow.Web.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsUSD")
-                        .HasColumnType("bit");
+                    b.Property<int>("LocalCurrency")
+                        .HasColumnType("int");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)

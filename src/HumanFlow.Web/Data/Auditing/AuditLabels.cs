@@ -67,9 +67,11 @@ public static class AuditLabels
         ["HolidayLocationId"] = "Feriados de la sede",
         ["EffectiveDate"] = "Fecha de vigencia",
         ["GrossAmount"] = "Sueldo bruto",
-        ["GrossAmountARS"] = "Sueldo bruto (ARS)",
+        ["GrossAmountLocal"] = "Sueldo bruto (moneda local)",
+        ["Currency"] = "Moneda",
+        ["LocalCurrency"] = "Moneda local",
         ["GrossAmountUSD"] = "Sueldo bruto (USD)",
-        ["IsUSD"] = "En dólares",
+        
         ["ExchangeRate"] = "Tipo de cambio",
         ["ChangeReason"] = "Motivo",
         ["Notes"] = "Notas",

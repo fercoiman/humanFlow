@@ -415,11 +415,12 @@
     private decimal DefaultBestSalary(DateOnly exit)
     {
         var from = exit.AddYears(-1);
-        var inForceAtStart = Salaries.Where(s => s.EffectiveDate <= from).OrderByDescending(s => s.EffectiveDate).FirstOrDefault();
-        return Salaries.Where(s => s.EffectiveDate > from && s.EffectiveDate <= exit)
+        var inForceAtStart = Salaries.Where(s => s.LocalCurrency == Currency.ARS && s.EffectiveDate <= from).OrderByDescending(s => s.EffectiveDate).FirstOrDefault();
+        // Liquidación argentina: solo sueldos con moneda local en pesos argentinos
+        return Salaries.Where(s => s.LocalCurrency == Currency.ARS && s.EffectiveDate > from && s.EffectiveDate <= exit)
                         .Append(inForceAtStart)
                         .Where(s => s is not null)
-                        .Select(s => s!.GrossAmountARS)
+                        .Select(s => s!.GrossAmountLocal)
                         .DefaultIfEmpty(0m)
                         .Max();
     }
