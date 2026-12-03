@@ -118,4 +118,24 @@ public static class EmployeeLabels
         TimelineKind.Leave       => "hf-badge hf-badge-warning",
         _                        => "hf-badge hf-badge-neutral"
     };
+
+    public static string ExitTypeName(ExitType e) => e switch
+    {
+        ExitType.Voluntary      => "Renuncia voluntaria",
+        ExitType.Involuntary    => "Despido sin justa causa",
+        ExitType.DismissalForCause => "Despido con justa causa",
+        ExitType.Retirement     => "Jubilación",
+        ExitType.MutualAgreement => "Acuerdo mutuo",
+        ExitType.EndOfContract  => "Fin de contrato",
+        ExitType.Abandonment    => "Abandono de puesto",
+        _                       => e.ToString()
+    };
+
+    public static string SeniorityOptionName(SeniorityOnRehire o) => o switch
+    {
+        SeniorityOnRehire.KeepOriginal => "Mantener la antigüedad original",
+        SeniorityOnRehire.Restart      => "Reiniciar desde el reingreso",
+        SeniorityOnRehire.Custom       => "Reconocer otra fecha",
+        _                              => o.ToString()
+    };
 }

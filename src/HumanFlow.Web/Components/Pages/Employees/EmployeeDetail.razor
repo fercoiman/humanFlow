@@ -187,241 +187,7 @@ else
     <!-- ══ TAB: DESVINCULACIÓN ══════════════════════════════ -->
     @if (Tab == "salida")
     {
-        <div class="hf-section">
-            <div class="hf-section-header">
-                <h2 class="hf-section-title">Desvinculación</h2>
-            </div>
-
-            @if (_termination is not null)
-            {
-                <div class="hf-termination-panel">
-                    <div class="hf-termination-record">
-                        <div class="hf-field-grid" style="padding:0">
-                            <FieldView Label="Fecha de egreso" Value="@_termination.ExitDate.ToString("dd/MM/yyyy")" />
-                            <FieldView Label="Tipo de salida" Value="@ExitTypeLabel(_termination.ExitType)" />
-                            <FieldView Label="Elegible para reingreso" Value="@(_termination.IsEligibleForRehire ? "Sí" : "No")" />
-                            @if (_termination.NoticeDate is DateOnly nd)
-                            {
-                                <FieldView Label="Notificación" Value="@nd.ToString("dd/MM/yyyy")" />
-                            }
-                            @if (!string.IsNullOrEmpty(_termination.ComplianceNote))
-                            {
-                                <div class="hf-field hf-form-grid-full">
-                                    <span class="hf-field-label">Excepción legal</span>
-                                    <span class="hf-field-value" style="color:var(--color-warning)" title="@_termination.ComplianceNote">⚠ @LeaveText.ComplianceReason(_termination.ComplianceNote)</span>
-                                </div>
-                            }
-                            @if (_termination.SeveranceTotalArs is decimal sev && Can(Permissions.CompensationRead))
-                            {
-                                <div class="hf-field hf-form-grid-full">
-                                    <span class="hf-field-label">Liquidación estimada al registrar la baja</span>
-                                    <span class="hf-field-value"><strong>@Money(sev)</strong></span>
-                                    @if (!string.IsNullOrEmpty(_termination.SeveranceDetail))
-                                    {
-                                        <span style="white-space:pre-line;font-size:.8125rem;color:var(--color-foreground-muted)">@_termination.SeveranceDetail</span>
-                                    }
-                                </div>
-                            }
-                            @if (!string.IsNullOrEmpty(_termination.Reason))
-                            {
-                                <div class="hf-field hf-form-grid-full">
-                                    <span class="hf-field-label">Motivo</span>
-                                    <span class="hf-field-value">@_termination.Reason</span>
-                                </div>
-                            }
-                            @if (!string.IsNullOrEmpty(_termination.ExitInterviewNotes))
-                            {
-                                <div class="hf-field hf-form-grid-full">
-                                    <span class="hf-field-label">Entrevista de salida</span>
-                                    <span class="hf-field-value">@_termination.ExitInterviewNotes</span>
-                                </div>
-                            }
-                        </div>
-                    </div>
-                    @if (_employee.Status == EmployeeStatus.Terminated && Can(Permissions.EmployeesManage))
-                    {
-                        <div style="margin-top:1rem">
-                            <button class="btn-hf-secondary" @onclick="ArchiveEmployee">
-                                Archivar legajo
-                            </button>
-                            <span style="font-size:.8125rem;color:var(--color-foreground-muted);margin-left:.75rem">
-                                El legajo pasará a estado Archivado y quedará solo lectura.
-                            </span>
-                        </div>
-
-                        <div class="hf-termination-panel" style="margin-top:1.25rem">
-                            <h3 class="hf-section-title" style="font-size:1rem">Reingreso</h3>
-                            @if (!_termination.IsEligibleForRehire)
-                            {
-                                <div class="hf-termination-warning">La baja registrada indica que el empleado <strong>no</strong> es elegible para reingreso.</div>
-                            }
-                            <div class="hf-form-grid">
-                                <div>
-                                    <label class="hf-field-label form-label">Fecha de reingreso <span style="color:var(--color-destructive)">*</span></label>
-                                    <HfInputDate TValue="DateOnly" @bind-Value="_rh.RehireDate" class="form-control form-control-sm" />
-                                </div>
-                                <div>
-                                    <label class="hf-field-label form-label">Antigüedad</label>
-                                    <InputSelect TValue="SeniorityOnRehire" @bind-Value="_rh.Option" class="form-select form-select-sm">
-                                        @foreach (var o in Enum.GetValues<SeniorityOnRehire>())
-                                        {
-                                            <option value="@o">@SeniorityOptionLabel(o)</option>
-                                        }
-                                    </InputSelect>
-                                </div>
-                                @if (_rh.Option == SeniorityOnRehire.Custom)
-                                {
-                                    <div>
-                                        <label class="hf-field-label form-label">Antigüedad reconocida desde <span style="color:var(--color-destructive)">*</span></label>
-                                        <HfInputDate TValue="DateOnly?" @bind-Value="_rh.CustomDate" class="form-control form-control-sm" />
-                                    </div>
-                                }
-                                <div class="hf-form-grid-full" style="font-size:.8125rem;color:var(--color-foreground-muted)">
-                                    @SeniorityPreview()
-                                </div>
-                                <div class="hf-form-grid-full">
-                                    <label class="hf-field-label form-label">Notas</label>
-                                    <textarea class="form-control form-control-sm" rows="2" @bind="_rh.Notes"></textarea>
-                                </div>
-                                @if (!string.IsNullOrEmpty(_rehireError))
-                                {
-                                    <div class="hf-alert-error">@_rehireError</div>
-                                }
-                            </div>
-                            <div class="hf-form-actions" style="margin-top:1rem">
-                                <button class="btn btn-primary btn-sm" @onclick="SaveRehire">Registrar reingreso</button>
-                            </div>
-                        </div>
-                    }
-                </div>
-            }
-            else if (!Can(Permissions.EmployeesManage))
-            {
-                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Sin desvinculaciones registradas.</div>
-            }
-            else if (_employee.Status == EmployeeStatus.Active || _employee.Status == EmployeeStatus.OnLeave || _employee.Status == EmployeeStatus.Draft)
-            {
-                <div class="hf-termination-panel">
-                    <div class="hf-termination-warning">
-                        Esta acción registrará la salida del empleado y cambiará su estado a <strong>Baja</strong>.
-                        No puede deshacerse desde la interfaz.
-                    </div>
-                    <div class="hf-form-grid">
-                        <div>
-                            <label class="hf-field-label form-label">Fecha de egreso <span style="color:var(--color-destructive)">*</span></label>
-                            <HfInputDate TValue="DateOnly" @bind-Value="_tf.ExitDate" class="form-control form-control-sm" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Tipo de salida <span style="color:var(--color-destructive)">*</span></label>
-                            <InputSelect TValue="ExitType" @bind-Value="_tf.ExitType" class="form-select form-select-sm">
-                                @foreach (var et in Enum.GetValues<ExitType>())
-                                {
-                                    <option value="@et">@ExitTypeLabel(et)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Fecha de notificación (preaviso o renuncia)</label>
-                            <HfInputDate TValue="DateOnly?" @bind-Value="_tf.NoticeDate" class="form-control form-control-sm" />
-                        </div>
-                        <div style="display:flex;align-items:flex-end">
-                            <div class="form-check" style="margin-bottom:.25rem">
-                                <input class="form-check-input" type="checkbox" id="chkRehire" @bind="_tf.IsEligibleForRehire" />
-                                <label class="form-check-label" for="chkRehire" style="font-size:.875rem">Elegible para reingreso</label>
-                            </div>
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Motivo de la desvinculación</label>
-                            <textarea class="form-control form-control-sm" rows="2" @bind="_tf.Reason"></textarea>
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Notas de entrevista de salida</label>
-                            <textarea class="form-control form-control-sm" rows="3" @bind="_tf.ExitInterviewNotes"></textarea>
-                        </div>
-                        @if (_appliesLct && AssessTermination().Info is { Count: > 0 } lctInfo)
-                        {
-                            <div class="hf-legal-hint">
-                                <strong>Ley de Contrato de Trabajo</strong>
-                                <ul style="margin:.25rem 0 0 1.1rem;padding:0">
-                                    @foreach (var i in lctInfo) { <li>@i</li> }
-                                </ul>
-                            </div>
-                        }
-                        @if (_appliesLct && Can(Permissions.CompensationRead))
-                        {
-                            var estimate = EstimateSeverance();
-                            <div class="hf-form-grid-full" style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:.75rem 1rem;margin-top:.5rem">
-                                <strong style="font-size:.875rem">Liquidación final estimada</strong>
-                                <div class="hf-form-grid" style="margin-top:.5rem">
-                                    <div>
-                                        <label class="hf-field-label form-label">Mejor remuneración mensual (ARS)</label>
-                                        <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="_tf.BaseSalary" @bind:event="oninput"
-                                               placeholder="@DefaultBestSalary(_tf.ExitDate).ToString("0.##")" />
-                                        <div style="font-size:.75rem;color:var(--color-foreground-muted)">Normal y habitual del último año, sin SAC, vacaciones ni horas extra. Vacío = la mayor del historial salarial.</div>
-                                    </div>
-                                    <div>
-                                        <label class="hf-field-label form-label">Tope de convenio (opcional)</label>
-                                        <input type="number" step="0.01" min="0" class="form-control form-control-sm" @bind="_tf.ConventionCap" @bind:event="oninput"
-                                               placeholder="@(_terms.SeveranceCap?.ToString("0.##") ?? "")" />
-                                        <div style="font-size:.75rem;color:var(--color-foreground-muted)">3 veces el promedio del convenio; la base nunca baja del 67% del sueldo (art. 245).</div>
-                                    </div>
-                                </div>
-                                @if (estimate.Lines.Count > 0)
-                                {
-                                    <table class="table table-sm align-middle" style="margin:.75rem 0 .25rem;font-size:.875rem">
-                                        <thead class="table-light"><tr><th>Concepto</th><th>Artículo</th><th>Detalle</th><th style="text-align:right">Importe</th></tr></thead>
-                                        <tbody>
-                                            @foreach (var line in estimate.Lines)
-                                            {
-                                                <tr>
-                                                    <td>@line.Concept</td>
-                                                    <td class="text-muted">@line.Article</td>
-                                                    <td class="text-muted">@line.Detail</td>
-                                                    <td style="text-align:right">@Money(line.Amount)</td>
-                                                </tr>
-                                            }
-                                            <tr><td colspan="3"><strong>Total estimado</strong></td><td style="text-align:right"><strong>@Money(estimate.Total)</strong></td></tr>
-                                        </tbody>
-                                    </table>
-                                }
-                                @foreach (var note in estimate.Notes)
-                                {
-                                    <div style="font-size:.75rem;color:var(--color-foreground-muted)">@note</div>
-                                }
-                            </div>
-                        }
-                        @if (_terminationWarnings.Count > 0)
-                        {
-                            <div class="hf-alert-warning">
-                                <strong>Advertencias de la Ley de Contrato de Trabajo</strong>
-                                <ul>
-                                    @foreach (var tw in _terminationWarnings) { <li>@tw</li> }
-                                </ul>
-                                <label class="hf-field-label form-label">Motivo para registrarla igual</label>
-                                <input class="form-control form-control-sm" @bind="_terminationOverrideReason" @bind:event="oninput" />
-                            </div>
-                        }
-                        @if (!string.IsNullOrEmpty(_terminationError))
-                        {
-                            <div class="hf-alert-error">@_terminationError</div>
-                        }
-                    </div>
-                    <div class="hf-form-actions" style="margin-top:1rem">
-                        <button class="btn btn-danger btn-sm" @onclick="() => SaveTermination()">Registrar salida</button>
-                        @if (_terminationWarnings.Count > 0)
-                        {
-                            <button class="btn btn-warning btn-sm" @onclick="() => SaveTermination(force: true)">Registrar igual</button>
-                        }
-                    </div>
-                </div>
-            }
-            else
-            {
-                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
-                    El legajo está archivado. No se pueden registrar más movimientos.
-                </div>
-            }
-        </div>
+        <EmployeeTerminationTab Employee="_employee" Access="_access" Termination="_termination" Leaves="_leaves" Salaries="_salaries" Calendar="_calendar" NonWorkingDays="_nonWorkingDays" Terms="_terms" EmploymentStart="EmploymentStart()" IsRehire="IsRehire()" OnChanged="LoadAll" />
     }
 
     <!-- ══ TAB: COMPENSACIONES ════════════════════════════ -->
@@ -470,18 +236,12 @@ else
     private string _currentUnitLabel = "";
 
     // ── Form: termination ────────────────────────────────
-    private string? _terminationError;
-    private TerminationForm _tf = new();
-    private IReadOnlyList<string> _terminationWarnings = [];
-    private string? _terminationOverrideReason;
 
     // ── Historial / reingreso ────────────────────────────
     private List<TerminationRecord> _terminations = [];
     private List<TimelineEntry> _timeline = [];
     private List<LinkableApplication> _linkableApplications = [];
     private List<LinkableApplication> _linkedApplications = [];
-    private RehireForm _rh = new();
-    private string? _rehireError;
 
     // ── Activación / licencias ───────────────────────────
     private ActivationForm _af = new();
@@ -601,7 +361,6 @@ else
     private void SetTab(string tab)
     {
         Tab = tab;
-        _terminationError = null;
     }
 
     // ── Compensaciones ────────────────────────────────────
@@ -613,110 +372,6 @@ else
     // ── Contact ───────────────────────────────────────────
 
     // ── Termination ───────────────────────────────────────
-    private async Task SaveTermination(bool force = false)
-    {
-        if (!await Authorize(Permissions.EmployeesManage)) return;
-        _terminationError = null;
-        if (_tf.ExitDate == default)
-        {
-            _terminationError = "La fecha de egreso es obligatoria.";
-            return;
-        }
-
-        // Tras un reingreso, la nueva baja debe ser posterior a él
-        var lastRehire = (await DbContext.EmployeeEvents
-                .Where(e => e.EmployeeId == _employee!.Id && e.EventType == EmployeeEventTypes.Rehired && !e.IsDeleted)
-                .Select(e => e.OccurredAt)
-                .ToListAsync())
-            .Select(o => (DateOnly?)DateOnly.FromDateTime(o.ToLocalTime().DateTime))
-            .Max();
-        if (lastRehire is not null && _tf.ExitDate < lastRehire)
-        {
-            _terminationError = $"La fecha de egreso no puede ser anterior al último reingreso ({lastRehire:dd/MM/yyyy}).";
-            return;
-        }
-        if (_tf.NoticeDate is DateOnly notice && notice > _tf.ExitDate)
-        {
-            _terminationError = "La fecha de notificación no puede ser posterior al egreso.";
-            return;
-        }
-
-        // Ley laboral: solo advierte; para registrar igual hace falta un motivo
-        _terminationWarnings = AssessTermination().Warnings;
-        if (_terminationWarnings.Count > 0 && !force) return;
-        if (_terminationWarnings.Count > 0 && string.IsNullOrWhiteSpace(_terminationOverrideReason))
-        {
-            _terminationError = "Indique el motivo para registrar la salida a pesar de las advertencias.";
-            return;
-        }
-
-        // Liquidación estimada: se guarda con la baja (solo tenants de Argentina con sueldo registrado)
-        var severanceEstimate = _appliesLct ? EstimateSeverance() : null;
-        var severance = severanceEstimate is { Lines.Count: > 0 } ? severanceEstimate : null;
-
-        DbContext.TerminationRecords.Add(new TerminationRecord
-        {
-            TenantId = _employee!.TenantId,
-            EmployeeId = _employee.Id,
-            ExitDate = _tf.ExitDate,
-            ExitType = _tf.ExitType,
-            Reason = _tf.Reason,
-            ExitInterviewNotes = _tf.ExitInterviewNotes,
-            IsEligibleForRehire = _tf.IsEligibleForRehire,
-            NoticeDate = _tf.NoticeDate,
-            ComplianceNote = LeaveText.ComplianceText(_terminationOverrideReason, _terminationWarnings),
-            SeveranceTotalArs = severance?.Total,
-            SeveranceDetail = severance is null ? null : SeveranceText(severance)
-        });
-
-        var emp = await DbContext.Employees.FindAsync(_employee.Id);
-        if (emp is not null)
-        {
-            emp.Status = EmployeeStatus.Terminated;
-            emp.TerminationDate = _tf.ExitDate;
-            emp.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-
-        // Una baja durante una licencia la cierra en la fecha de egreso
-        var pendingLeaves = await DbContext.EmployeeLeaves
-            .Where(l => l.EmployeeId == _employee.Id && l.ReturnDate == null && !l.IsDeleted)
-            .ToListAsync();
-        foreach (var pending in pendingLeaves)
-        {
-            if (pending.StartDate > _tf.ExitDate)
-                pending.IsDeleted = true; // programada para después del egreso: queda sin efecto
-            else
-                pending.ReturnDate = _tf.ExitDate > pending.StartDate ? _tf.ExitDate : pending.StartDate.AddDays(1);
-            pending.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-
-        // Close current position history
-        var currentPos = await DbContext.PositionHistories
-            .FirstOrDefaultAsync(p => p.EmployeeId == _employee.Id && p.EndDate == null);
-        if (currentPos is not null)
-        {
-            currentPos.EndDate = _tf.ExitDate;
-            currentPos.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-
-        await DbContext.SaveChangesAsync();
-        _tf = new();
-        _terminationWarnings = [];
-        _terminationOverrideReason = null;
-        await LoadAll();
-    }
-
-    private async Task ArchiveEmployee()
-    {
-        if (!await Authorize(Permissions.EmployeesManage)) return;
-        var emp = await DbContext.Employees.FindAsync(_employee!.Id);
-        if (emp is null) return;
-        emp.Status = EmployeeStatus.Archived;
-        emp.UpdatedAt = DateTimeOffset.UtcNow;
-        AddEvent(EmployeeEventTypes.Archived, "Legajo archivado", null, DateTimeOffset.UtcNow);
-        await DbContext.SaveChangesAsync();
-        await LoadAll();
-    }
 
     // ── Historial ─────────────────────────────────────────
     private async Task LoadTimeline(Guid tid)
@@ -761,7 +416,7 @@ else
                     (ret.DayNumber - l.StartDate.DayNumber) is var n && n == 1 ? "1 día de licencia" : $"{n} días de licencia"));
         }
         entries.AddRange(_terminations.Select(t => new TimelineEntry(t.ExitDate, TimelineKind.Termination,
-            $"Baja — {ExitTypeLabel(t.ExitType)}", t.Reason)));
+            $"Baja — {EmployeeLabels.ExitTypeName(t.ExitType)}", t.Reason)));
 
         var salaries = _salaries.Select(s => new SalaryPoint(
             s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason), s.GrossAmountARS, s.GrossAmountUSD));
@@ -818,39 +473,6 @@ else
     }
 
     // ── Reingreso ─────────────────────────────────────────
-    private string SeniorityPreview()
-    {
-        if (_rh.Option == SeniorityOnRehire.Custom && _rh.CustomDate is null)
-            return "Indique la fecha de antigüedad reconocida.";
-        var date = RehirePolicy.ResolveSeniorityDate(_employee!.EffectiveSeniorityDate, _rh.RehireDate, _rh.Option, _rh.CustomDate);
-        return $"La antigüedad se computará desde el {date:dd/MM/yyyy}.";
-    }
-
-    private async Task SaveRehire()
-    {
-        if (!await Authorize(Permissions.EmployeesManage)) return;
-        _rehireError = RehirePolicy.Validate(_rh.RehireDate, _termination?.ExitDate, _rh.Option, _rh.CustomDate);
-        if (_rehireError is not null) return;
-
-        var emp = await DbContext.Employees.FindAsync(_employee!.Id);
-        if (emp is null || emp.Status != EmployeeStatus.Terminated) return;
-
-        var seniority = RehirePolicy.ResolveSeniorityDate(emp.EffectiveSeniorityDate, _rh.RehireDate, _rh.Option, _rh.CustomDate);
-        emp.Status          = EmployeeStatus.Active;
-        emp.TerminationDate = null;
-        emp.SeniorityDate   = seniority;
-        emp.UpdatedAt       = DateTimeOffset.UtcNow;
-
-        var detail = $"Antigüedad reconocida desde {seniority:dd/MM/yyyy} ({SeniorityOptionLabel(_rh.Option).ToLowerInvariant()})."
-                   + (string.IsNullOrWhiteSpace(_rh.Notes) ? "" : $" {_rh.Notes.Trim()}");
-        // Mediodía UTC: la fecha no cambia al convertir a hora local
-        var occurredAt = new DateTimeOffset(_rh.RehireDate.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
-        AddEvent(EmployeeEventTypes.Rehired, "Reingreso", detail, occurredAt);
-
-        await DbContext.SaveChangesAsync();
-        _rh = new();
-        await LoadAll();
-    }
 
     private void AddEvent(string type, string title, string? description, DateTimeOffset occurredAt)
         => DbContext.EmployeeEvents.Add(new EmployeeEvent
@@ -901,6 +523,9 @@ else
 
     // ── Licencias ─────────────────────────────────────────
     /// <summary>Inicio de la relación laboral vigente: fecha de ingreso o último reingreso.</summary>
+    /// <summary>Hubo un reingreso: la antigüedad de la relación vigente arranca en él.</summary>
+    private bool IsRehire() => _timeline.Any(t => t.Kind == TimelineKind.Event && t.Title == "Reingreso");
+
     private DateOnly? EmploymentStart()
     {
         var lastRehire = _timeline
@@ -915,66 +540,6 @@ else
          + (s.GrossAmountUSD > 0 ? $" (USD {s.GrossAmountUSD.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))})" : "");
 
     // ── Ley de Contrato de Trabajo (tenant de Argentina) ──
-
-    private List<LeaveRecord> OtherLeaveRecords(Guid? excludeId)
-        => _leaves.Where(l => l.Id != excludeId)
-                  .Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear))
-                  .ToList();
-
-    private TerminationAssessment AssessTermination() => TerminationCompliance.Assess(LawCountryAt(_tf.ExitDate), TerminationCtx());
-
-    private SeveranceEstimate EstimateSeverance() => ArgentinaSeverance.Calculate(new SeveranceInput
-    {
-        Termination       = TerminationCtx(),
-        BestMonthlySalary = _tf.BaseSalary ?? DefaultBestSalary(_tf.ExitDate),
-        ConventionCap     = _tf.ConventionCap ?? _terms.SeveranceCap,
-        Leaves            = OtherLeaveRecords(null),
-        NonWorkingDays    = _nonWorkingDays,
-        ExtraVacationDays = _terms.ExtraVacationDays
-    });
-
-    /// <summary>Mayor sueldo vigente en los 12 meses previos al egreso, según el historial salarial (ARS).</summary>
-    private decimal DefaultBestSalary(DateOnly exit)
-    {
-        var from = exit.AddYears(-1);
-        var inForceAtStart = _salaries.Where(s => s.EffectiveDate <= from).OrderByDescending(s => s.EffectiveDate).FirstOrDefault();
-        return _salaries.Where(s => s.EffectiveDate > from && s.EffectiveDate <= exit)
-                        .Append(inForceAtStart)
-                        .Where(s => s is not null)
-                        .Select(s => s!.GrossAmountARS)
-                        .DefaultIfEmpty(0m)
-                        .Max();
-    }
-
-    private static string SeveranceText(SeveranceEstimate e)
-    {
-        var text = string.Join("\n", e.Lines.Select(l => $"{l.Concept} ({l.Article}): {Money(l.Amount)} — {l.Detail}"));
-        return text.Length <= 4000 ? text : text[..4000];
-    }
-
-    private static string Money(decimal v) => $"$ {v.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}";
-
-    private TerminationContext TerminationCtx()
-        => new()
-        {
-            ExitType            = _tf.ExitType,
-            ExitDate            = _tf.ExitDate,
-            NoticeDate          = _tf.NoticeDate,
-            SeniorityDate       = _employee!.EffectiveSeniorityDate,
-            EmploymentStart     = EmploymentStart(),
-            IsRehire            = _timeline.Any(t => t.Kind == TimelineKind.Event && t.Title == "Reingreso"),
-            HasFamilyDependents = _employee.HasFamilyDependents,
-            Leaves              = _leaves.Select(l => new TerminationLeave(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.ExpectedBirthDate)).ToList(),
-            ProbationMonths     = _terms.ProbationMonths
-        };
-
-    private static string SeniorityOptionLabel(SeniorityOnRehire o) => o switch
-    {
-        SeniorityOnRehire.KeepOriginal => "Mantener la antigüedad original",
-        SeniorityOnRehire.Restart      => "Reiniciar desde el reingreso",
-        SeniorityOnRehire.Custom       => "Reconocer otra fecha",
-        _                              => o.ToString()
-    };
 
     // ── Performance review ────────────────────────────────
 
@@ -1000,18 +565,6 @@ else
         _                         => s.ToString()
     };
 
-    private static string ExitTypeLabel(ExitType e) => e switch
-    {
-        ExitType.Voluntary      => "Renuncia voluntaria",
-        ExitType.Involuntary    => "Despido sin justa causa",
-        ExitType.DismissalForCause => "Despido con justa causa",
-        ExitType.Retirement     => "Jubilación",
-        ExitType.MutualAgreement => "Acuerdo mutuo",
-        ExitType.EndOfContract  => "Fin de contrato",
-        ExitType.Abandonment    => "Abandono de puesto",
-        _                       => e.ToString()
-    };
-
     // ── Inner form models ─────────────────────────────────
 
     private sealed class ActivationForm
@@ -1019,26 +572,6 @@ else
         public DateOnly? HireDate { get; set; }
         public string JobPositionId { get; set; } = "";
         public string OrganizationUnitId { get; set; } = "";
-    }
-
-    private sealed class RehireForm
-    {
-        public DateOnly RehireDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
-        public SeniorityOnRehire Option { get; set; } = SeniorityOnRehire.KeepOriginal;
-        public DateOnly? CustomDate { get; set; }
-        public string? Notes { get; set; }
-    }
-
-    private sealed class TerminationForm
-    {
-        public DateOnly ExitDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
-        public ExitType ExitType { get; set; } = ExitType.Voluntary;
-        public string? Reason { get; set; }
-        public string? ExitInterviewNotes { get; set; }
-        public bool IsEligibleForRehire { get; set; } = true;
-        public DateOnly? NoticeDate { get; set; }
-        public decimal? BaseSalary { get; set; }
-        public decimal? ConventionCap { get; set; }
     }
 
 }
