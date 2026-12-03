@@ -28,6 +28,18 @@ public abstract class EmployeeTabBase : ComponentBase
 
     protected Task ReloadAsync() => OnChanged.InvokeAsync();
 
+    /// <summary>Agrega un evento al historial del legajo (se guarda con el próximo SaveChanges).</summary>
+    protected void AddEvent(string type, string title, string? description, DateTimeOffset occurredAt)
+        => DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = Employee.TenantId,
+            EmployeeId  = Employee.Id,
+            EventType   = type,
+            Title       = title,
+            Description = description,
+            OccurredAt  = occurredAt
+        });
+
     /// <summary>Valor de un &lt;select&gt; con Guid (vacío = ninguno).</summary>
     protected static Guid? ToGuid(string? s) => Guid.TryParse(s, out var g) ? g : null;
 }

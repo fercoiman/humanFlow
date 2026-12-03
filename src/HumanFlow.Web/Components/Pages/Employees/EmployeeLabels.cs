@@ -93,4 +93,29 @@ public static class EmployeeLabels
         PositionChangeReason.Return      => "Reincorporación",
         _                                => r.ToString()
     };
+
+    public static string TimelineKindName(TimelineKind k) => k switch
+    {
+        TimelineKind.Application => "Postulación",
+        TimelineKind.Interview   => "Entrevista",
+        TimelineKind.Hire        => "Ingreso",
+        TimelineKind.Event       => "Evento",
+        TimelineKind.Leave       => "Licencia",
+        TimelineKind.Position    => "Puesto",
+        TimelineKind.Salary      => "Salario",
+        TimelineKind.Review      => "Desempeño",
+        TimelineKind.Termination => "Baja",
+        _                        => k.ToString()
+    };
+
+    public static string TimelineKindClass(TimelineKind k) => k switch
+    {
+        TimelineKind.Hire        => "hf-badge hf-badge-success",
+        TimelineKind.Termination => "hf-badge hf-badge-danger",
+        TimelineKind.Salary      => "hf-badge hf-badge-purple",
+        TimelineKind.Application or TimelineKind.Interview => "hf-badge hf-badge-primary",
+        TimelineKind.Review      => "hf-badge hf-badge-warning",
+        TimelineKind.Leave       => "hf-badge hf-badge-warning",
+        _                        => "hf-badge hf-badge-neutral"
+    };
 }

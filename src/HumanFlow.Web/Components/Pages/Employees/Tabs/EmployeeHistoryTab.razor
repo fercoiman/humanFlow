@@ -1,0 +1,151 @@
+@* Pestaña Historial: línea de tiempo del legajo y vinculación con postulaciones de reclutamiento. *@
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Historial en la empresa</h2>
+        <select class="form-select form-select-sm" style="width:auto" @bind="_timelineFilter">
+            <option value="">Todos los eventos</option>
+            @foreach (var k in Enum.GetValues<TimelineKind>())
+            {
+                <option value="@k">@EmployeeLabels.TimelineKindName(k)</option>
+            }
+        </select>
+    </div>
+
+    @{ var visible = Timeline.Where(t => _timelineFilter == "" || t.Kind.ToString() == _timelineFilter).ToList(); }
+    @if (visible.Count == 0)
+    {
+        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+            No hay eventos registrados.
+        </div>
+    }
+    else
+    {
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr><th style="width:110px">Fecha</th><th style="width:130px">Tipo</th><th>Evento</th><th>Detalle</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var t in visible)
+                {
+                    <tr>
+                        <td style="color:var(--color-foreground-muted)">@t.Date.ToString("dd/MM/yyyy")</td>
+                        <td><span class="@EmployeeLabels.TimelineKindClass(t.Kind)">@EmployeeLabels.TimelineKindName(t.Kind)</span></td>
+                        <td>@t.Title</td>
+                        <td style="color:var(--color-foreground-muted);font-size:.875rem">@t.Detail</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.5rem">
+        Los cambios salariales muestran la variación respecto del ajuste anterior en ARS y en USD
+        (al tipo de cambio registrado en cada ajuste)@(Can(Permissions.CompensationRead) ? "." : "; los montos solo los ven los roles con permiso de compensaciones.")
+    </div>
+
+    @if (Can(Permissions.EmployeesManage))
+    {
+    <div style="margin-top:1.25rem">
+        @if (LinkedApplications.Count > 0)
+        {
+            <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Postulaciones vinculadas</span>
+            <div style="margin:.25rem 0 1rem">
+                @foreach (var la in LinkedApplications)
+                {
+                    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.875rem;margin-bottom:.25rem">
+                        <span>@la.Label</span>
+                        @if (_unlinkAppId == la.Id)
+                        {
+                            <span style="color:var(--color-foreground-muted)">¿Desvincular esta postulación del legajo?</span>
+                            <button class="btn btn-xs btn-danger" @onclick="() => UnlinkApplication(la.Id)">Sí, desvincular</button>
+                            <button class="btn btn-xs btn-outline-secondary" @onclick="() => _unlinkAppId = null">Cancelar</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="() => _unlinkAppId = la.Id">Desvincular</button>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Vincular postulación</span>
+        @if (LinkableApplications.Count == 0)
+        {
+            <div style="font-size:.875rem;color:var(--color-foreground-muted)">No hay postulaciones sin legajo para vincular.</div>
+        }
+        else
+        {
+            <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.25rem">
+                <select class="form-select form-select-sm" style="width:auto;max-width:100%" @bind="_linkAppId">
+                    <option value="">-- Seleccione una postulación --</option>
+                    @foreach (var a in LinkableApplications)
+                    {
+                        <option value="@a.Id">@a.Label</option>
+                    }
+                </select>
+                <button class="btn-hf-secondary" disabled="@string.IsNullOrEmpty(_linkAppId)" @onclick="LinkApplication">Vincular</button>
+            </div>
+            <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.25rem">
+                Las marcadas con ★ tienen el mismo email que el legajo.
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(_linkError))
+        {
+            <div class="hf-alert-error" style="margin-top:.5rem">@_linkError</div>
+        }
+    </div>
+    }
+</div>
+
+@code {
+    /// <summary>Línea de tiempo armada por la página (combina puestos, sueldos, licencias, bajas y eventos).</summary>
+    [Parameter] public List<TimelineEntry> Timeline { get; set; } = [];
+    [Parameter] public List<LinkableApplication> LinkedApplications { get; set; } = [];
+    [Parameter] public List<LinkableApplication> LinkableApplications { get; set; } = [];
+
+    private string _timelineFilter = "";
+    private Guid? _unlinkAppId;
+    private string _linkAppId = "";
+    private string? _linkError;
+
+    private async Task LinkApplication()
+    {
+        if (!await AllowedAsync(Permissions.EmployeesManage)) { _linkError = NoPermission; return; }
+        _linkError = null;
+        if (!Guid.TryParse(_linkAppId, out var appId)) return;
+        var app = await DbContext.JobApplications
+            .FirstOrDefaultAsync(a => a.Id == appId && a.TenantId == Employee.TenantId && !a.IsDeleted);
+        if (app is null || app.HiredEmployeeId is not null)
+        {
+            _linkError = "La postulación ya no está disponible para vincular.";
+            return;
+        }
+        app.HiredEmployeeId = Employee.Id;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        var text = LinkableApplications.FirstOrDefault(a => a.Id == appId)?.EventText;
+        AddEvent(EmployeeEventTypes.ApplicationLinked, ApplicationLinkText.LinkedTitle, text, DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        _linkAppId = "";
+        await ReloadAsync();
+    }
+
+    private async Task UnlinkApplication(Guid appId)
+    {
+        _unlinkAppId = null;
+        if (!await AllowedAsync(Permissions.EmployeesManage)) { _linkError = NoPermission; return; }
+        _linkError = null;
+        var app = await DbContext.JobApplications
+            .FirstOrDefaultAsync(a => a.Id == appId && a.TenantId == Employee.TenantId && a.HiredEmployeeId == Employee.Id && !a.IsDeleted);
+        if (app is null)
+        {
+            _linkError = "La postulación ya no está vinculada a este legajo.";
+            return;
+        }
+        app.HiredEmployeeId = null;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        var text = LinkedApplications.FirstOrDefault(a => a.Id == appId)?.EventText;
+        AddEvent(EmployeeEventTypes.ApplicationUnlinked, ApplicationLinkText.UnlinkedTitle, text, DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        await ReloadAsync();
+    }
+}
