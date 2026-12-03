@@ -75,6 +75,7 @@ public static class StartupInitializer
             await EnsureTenantAdminRolesAsync(db, logger);
             await SyncPermissionCatalogAsync(db);
             await TenantSetup.EnsureAuditorCanReadAuditAsync(db);
+            await TenantSetup.EnsureSystemRolesCanReadReportsAsync(db);
             await EnsureHolidaysAsync(db, logger);
             return;
         }

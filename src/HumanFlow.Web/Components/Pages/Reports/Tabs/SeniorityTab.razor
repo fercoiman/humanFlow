@@ -1,0 +1,35 @@
+@* Antigüedad por rangos a una fecha (usa la fecha de antigüedad reconocida) *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-sen-date">Antigüedad al</label>
+                <input id="rp-sen-date" type="date" class="form-control form-control-sm" @bind="_date" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@{ var bands = Report.BySeniority(_date); }
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Antigüedad de los activos al @F(_date)</span>
+        <button class="btn-hf-secondary btn-sm" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Activos por rango de antigüedad" Points="@bands.Select(b => new ChartPoint(b.Label, b.Count)).ToList()" />
+    </div>
+    <GroupTable Rows="bands" Header="Antigüedad" />
+</div>
+
+@code {
+    private DateOnly _date = Today;
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Antigüedad", $"Antigüedad de los activos al {F(_date)}",
+            ["Antigüedad", "Cantidad", "%"],
+            Report.BySeniority(_date).Select(b => (IReadOnlyList<object?>)[b.Label, b.Count, b.Percent]));
+        return Download($"informe-antiguedad-{_date:yyyyMMdd}.xlsx", bytes);
+    }
+}

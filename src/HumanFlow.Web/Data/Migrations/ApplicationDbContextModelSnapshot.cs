@@ -892,8 +892,7 @@ namespace HumanFlow.Web.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId")
-                        .IsUnique();
+                    b.HasIndex("TenantId", "EmployeeId");
 
                     b.ToTable("TerminationRecords");
                 });

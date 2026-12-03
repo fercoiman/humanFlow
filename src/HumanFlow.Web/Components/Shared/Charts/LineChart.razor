@@ -1,0 +1,59 @@
+@namespace HumanFlow.Web.Components.Shared.Charts
+
+@* Línea de una sola serie a lo largo del tiempo (p. ej. últimos 12 meses), con grilla tenue y un punto por dato. *@
+@if (Points.Count == 0)
+{
+    <p class="hf-chart-empty">Sin datos para graficar.</p>
+}
+else
+{
+    <svg class="hf-chart" role="img" aria-label="@Title" viewBox="0 0 @Width @Height" preserveAspectRatio="xMinYMin meet">
+        @foreach (var tick in Ticks)
+        {
+            var y = Y(tick);
+            <g>
+                <line class="hf-chart-grid" x1="@Left" x2="@(Width - Right)" y1="@ChartFormat.N(y)" y2="@ChartFormat.N(y)" />
+                <text class="hf-chart-axis" x="@(Left - 6)" y="@ChartFormat.N(y)" text-anchor="end" dominant-baseline="middle">@ChartFormat.Value(tick, ValueFormat, "")</text>
+            </g>
+        }
+        <polyline class="hf-chart-line" points="@Polyline" />
+        @for (var i = 0; i < Points.Count; i++)
+        {
+            var p = Points[i];
+            var x = X(i);
+            var y = Y(p.Value);
+            <g class="hf-chart-point">
+                <title>@($"{p.Label}: {ChartFormat.Value(p.Value, ValueFormat, Suffix)}")</title>
+                <circle class="hf-chart-hit" cx="@ChartFormat.N(x)" cy="@ChartFormat.N(y)" r="14" />
+                <circle class="hf-chart-dot" cx="@ChartFormat.N(x)" cy="@ChartFormat.N(y)" r="4" />
+                <text class="hf-chart-axis" x="@ChartFormat.N(x)" y="@(Height - 8)" text-anchor="middle">@p.Label</text>
+            </g>
+        }
+    </svg>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ChartPoint> Points { get; set; } = [];
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string ValueFormat { get; set; } = "0";
+    [Parameter] public string Suffix { get; set; } = "";
+
+    private const int Width = 640;
+    private const int Height = 220;
+    private const int Left = 44;
+    private const int Right = 20;
+    private const int Top = 14;
+    private const int Bottom = 30;
+
+    /// <summary>Escala desde 0 hasta un poco más que el máximo (al menos 1).</summary>
+    private decimal Max => Math.Max(Points.Max(p => p.Value) * 1.15m, 1m);
+
+    private IEnumerable<decimal> Ticks => [0m, Math.Round(Max / 2, 1), Math.Round(Max, 1)];
+
+    private double X(int i) => Points.Count == 1 ? (Left + Width - Right) / 2.0
+        : Left + i * (Width - Left - Right) / (double)(Points.Count - 1);
+
+    private double Y(decimal value) => Top + (double)(1 - value / Max) * (Height - Top - Bottom);
+
+    private string Polyline => string.Join(" ", Points.Select((p, i) => $"{ChartFormat.N(X(i))},{ChartFormat.N(Y(p.Value))}"));
+}

@@ -1280,3 +1280,18 @@ a, .btn-link {
   border-top: 1px solid var(--color-border);
   box-shadow: var(--shadow-sm);
 }
+
+/* ── Gráficos SVG (Components/Shared/Charts) ─────────────────────────────
+   Una serie, un color (primario); texto en tintas de texto; grilla tenue. */
+.hf-chart { display: block; width: 100%; max-width: 720px; height: auto; font-family: inherit; }
+.hf-chart-bar { fill: var(--color-primary); }
+.hf-chart-line { fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hf-chart-dot { fill: var(--color-primary); stroke: var(--color-surface); stroke-width: 2; }
+.hf-chart-grid { stroke: var(--color-border); stroke-width: 1; }
+.hf-chart-label, .hf-chart-axis { fill: var(--color-foreground-muted); font-size: 12px; }
+.hf-chart-value { fill: var(--color-foreground); font-size: 12px; font-weight: 600; }
+.hf-chart-hit { fill: transparent; }
+.hf-chart-row:hover .hf-chart-bar,
+.hf-chart-point:hover .hf-chart-dot { fill: var(--color-primary-hover); }
+.hf-chart-row:hover .hf-chart-hit { fill: var(--color-muted); }
+.hf-chart-empty { margin: 0; padding: 1rem 0; color: var(--color-foreground-muted); font-size: .875rem; }

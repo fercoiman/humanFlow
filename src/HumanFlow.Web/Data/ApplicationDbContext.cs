@@ -330,7 +330,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.Entity<TerminationRecord>(entity =>
         {
-            entity.HasIndex(x => x.EmployeeId).IsUnique();
+            // Una baja por cada período de empleo: tras un reingreso puede haber otra
+            entity.HasIndex(x => new { x.TenantId, x.EmployeeId });
             entity.Property(x => x.Reason).HasMaxLength(1000);
             entity.Property(x => x.ExitInterviewNotes).HasMaxLength(2000);
             entity.Property(x => x.ComplianceNote).HasMaxLength(2000);
