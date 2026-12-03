@@ -197,7 +197,7 @@ else
     <!-- ══ TAB: COMPENSACIONES ════════════════════════════ -->
     @if (Tab == "compensaciones" && Can(Permissions.CompensationRead))
     {
-        <EmployeeSalaryTab Employee="_employee" Access="_access" Salaries="_salaries" OnChanged="LoadAll" />
+        <EmployeeSalaryTab Employee="_employee" Access="_access" Salaries="_salaries" Calendar="_calendar" OnChanged="LoadAll" />
     }
 }
 
@@ -423,7 +423,7 @@ else
             $"Baja — {EmployeeLabels.ExitTypeName(t.ExitType)}", t.Reason)));
 
         var salaries = _salaries.Select(s => new SalaryPoint(
-            s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason), s.GrossAmountARS, s.GrossAmountUSD));
+            s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason), s.GrossAmountLocal, s.GrossAmountUSD, s.LocalCurrency));
         _timeline = EmployeeTimeline.Build(entries, salaries).ToList();
         if (Can(Permissions.CompensationRead))
         {
@@ -540,7 +540,7 @@ else
     }
 
     private static string SalaryAmountText(SalaryHistory s)
-        => $"$ {s.GrossAmountARS.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}"
+        => $"{Currencies.Symbol(s.LocalCurrency)} {s.GrossAmountLocal.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}"
          + (s.GrossAmountUSD > 0 ? $" (USD {s.GrossAmountUSD.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))})" : "");
 
     // ── Ley de Contrato de Trabajo (tenant de Argentina) ──

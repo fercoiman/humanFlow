@@ -146,6 +146,41 @@ public sealed class ReportsTests : ComponentTestBase
     }
 
     [Fact]
+    public void payroll_tab_shows_totals_by_currency()
+    {
+        SignInWith("AR", Permissions.ReportsRead, Permissions.CompensationRead);
+        Seed();
+        using (var db = NewDb())
+        {
+            var emp = db.Employees.Single(e => e.EmployeeNumber == "EMP-001");
+            db.SalaryHistories.Add(new SalaryHistory
+            {
+                TenantId = TenantId, EmployeeId = emp.Id, EffectiveDate = new DateOnly(2024, 1, 15), Currency = Currency.ARS,
+                LocalCurrency = Currency.ARS, GrossAmount = 1_500_000, GrossAmountLocal = 1_500_000, GrossAmountUSD = 1_500, ExchangeRate = 1_000
+            });
+            db.SaveChanges();
+        }
+
+        var cut = RenderTab("Nómina");
+
+        cut.WaitForAssertion(() => Assert.Contains("USD 1.500", cut.Find(".hf-kpi-value").TextContent));
+        Assert.Contains(cut.FindAll(".hf-kpi-card"), k => k.TextContent.Contains("$ 1.500.000"));
+        Assert.Contains("Sin sueldo cargado", cut.FindAll("table.hf-table tbody tr").First(r => r.TextContent.Contains("EMP-002")).TextContent);
+    }
+
+    [Fact]
+    public void compensation_tabs_hidden_without_compensation_read()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+
+        var cut = Render<Reports>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("button.nav-link")));
+        Assert.DoesNotContain(cut.FindAll("button.nav-link"), b => b.TextContent.Trim() is "Nómina" or "Masa salarial" or "Aumentos" or "Sueldos por puesto");
+    }
+
+    [Fact]
     public void without_reports_read_nothing_is_shown()
     {
         SignInWith("AR", Permissions.EmployeesRead);

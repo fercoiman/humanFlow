@@ -36,7 +36,7 @@ else
     </div>
 
     <ul class="nav nav-tabs mb-4">
-        @foreach (var (key, label) in Tabs)
+        @foreach (var (key, label) in VisibleTabs)
         {
             <li class="nav-item">
                 <button type="button" class="nav-link @(_tab == key ? "active" : "")" @onclick="() => _tab = key">@label</button>
@@ -54,6 +54,10 @@ else
         case "ausentes":    <AbsencesTab Report="_report" Leaves="_leaves!" Download="Download" />        break;
         case "vacaciones":  <VacationBalanceTab Report="_report" Leaves="_leaves!" Download="Download" /> break;
         case "ausentismo":  <AbsenteeismTab Report="_report" Leaves="_leaves!" Download="Download" />     break;
+        case "nomina" when _compensation is not null:     <PayrollTab Report="_report" Compensation="_compensation" Download="Download" />       break;
+        case "masa" when _compensation is not null:       <PayrollTrendTab Report="_report" Compensation="_compensation" Download="Download" />  break;
+        case "aumentos" when _compensation is not null:   <RaisesTab Report="_report" Compensation="_compensation" Download="Download" />        break;
+        case "por-puesto" when _compensation is not null: <PayByPositionTab Report="_report" Compensation="_compensation" Download="Download" /> break;
     }
 }
 
@@ -64,6 +68,16 @@ else
         ("rotacion", "Rotación"), ("antiguedad", "Antigüedad"),
         ("ausentes", "Ausentes"), ("vacaciones", "Vacaciones"), ("ausentismo", "Ausentismo")
     ];
+
+    /// <summary>Sueldos: solo con "Ver compensaciones".</summary>
+    private static readonly (string Key, string Label)[] CompensationTabs =
+    [
+        ("nomina", "Nómina"), ("masa", "Masa salarial"), ("aumentos", "Aumentos"), ("por-puesto", "Sueldos por puesto")
+    ];
+
+    private IEnumerable<(string Key, string Label)> VisibleTabs => _compensation is null ? Tabs : Tabs.Concat(CompensationTabs);
+
+    private CompensationReport? _compensation;
 
     private const string NoPermission = "No tiene permisos para realizar esta acción.";
 
@@ -83,6 +97,8 @@ else
         }
         // Una sola carga: las pestañas calculan en memoria sobre esta foto
         _leaves = await LeaveReport.LoadAsync(DbContext, access.Actor.TenantId);
+        if (access.Can(Permissions.CompensationRead))
+            _compensation = await CompensationReport.LoadAsync(DbContext, access.Actor.TenantId);
         _report = await HeadcountReport.LoadAsync(DbContext, access.Actor.TenantId);
     }
 
@@ -92,7 +108,9 @@ else
         _downloading = true;
         try
         {
-            if (!await CurrentUser.CanAsync(Permissions.ReportsRead))
+            var compensationTab = CompensationTabs.Any(t => t.Key == _tab);
+            if (!await CurrentUser.CanAsync(Permissions.ReportsRead)
+                || (compensationTab && !await CurrentUser.CanAsync(Permissions.CompensationRead)))
             {
                 _permissionError = NoPermission;
                 _report = null;

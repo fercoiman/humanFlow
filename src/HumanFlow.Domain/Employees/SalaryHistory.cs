@@ -10,8 +10,11 @@ public sealed class SalaryHistory : AuditableEntity, ITenantScoped
     /// <summary>Fecha desde la cual rige este sueldo.</summary>
     public DateOnly EffectiveDate { get; set; }
 
-    /// <summary>Moneda en la que se pactó el sueldo (ARS o USD).</summary>
-    public bool IsUSD { get; set; }
+    /// <summary>Moneda en la que se pactó el sueldo: la moneda local del empleado o USD.</summary>
+    public Currency Currency { get; set; } = Currency.ARS;
+
+    /// <summary>Moneda local del empleado al pactar el sueldo (ARS en Argentina, UYU en Uruguay).</summary>
+    public Currency LocalCurrency { get; set; } = Currency.ARS;
 
     /// <summary>Importe bruto en la moneda pactada.</summary>
     public decimal GrossAmount { get; set; }
@@ -22,8 +25,8 @@ public sealed class SalaryHistory : AuditableEntity, ITenantScoped
     /// <summary>Valor del tipo de cambio al momento del registro.</summary>
     public decimal ExchangeRate { get; set; }
 
-    /// <summary>Equivalente en ARS, almacenado para inmutabilidad histórica.</summary>
-    public decimal GrossAmountARS { get; set; }
+    /// <summary>Equivalente en la moneda local (<see cref="LocalCurrency"/>), almacenado para inmutabilidad histórica.</summary>
+    public decimal GrossAmountLocal { get; set; }
 
     /// <summary>Equivalente en USD, almacenado para inmutabilidad histórica.</summary>
     public decimal GrossAmountUSD { get; set; }

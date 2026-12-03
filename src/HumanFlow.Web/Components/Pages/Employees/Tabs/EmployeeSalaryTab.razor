@@ -23,11 +23,11 @@
                 <div>
                     <div class="text-muted small mb-1">Sueldo actual — desde @current.EffectiveDate.ToString("dd/MM/yyyy")</div>
                     <div class="fw-bold" style="font-size:1.35rem">
-                        @(current.IsUSD ? $"USD {current.GrossAmount:N2}" : $"$ {current.GrossAmountARS:N0}")
+                        @Amount(current)
                     </div>
                     <div class="text-muted small mt-1">
                         ≈ USD @current.GrossAmountUSD.ToString("N2") &nbsp;·&nbsp;
-                        TC @EmployeeLabels.SalaryRate(current.ExchangeRateType) $@current.ExchangeRate.ToString("N2")
+                        TC @EmployeeLabels.SalaryRate(current.ExchangeRateType) @Currencies.Symbol(current.LocalCurrency) @current.ExchangeRate.ToString("N2")
                     </div>
                 </div>
                 <span class="hf-badge hf-badge-primary">@EmployeeLabels.SalaryReason(current.ChangeReason)</span>
@@ -64,7 +64,7 @@
                         <div class="form-check">
                             <input class="form-check-input" type="radio" id="salARS" name="salCurrency"
                                    checked="@(!_sf.IsUSD)" @onchange="()=>_sf.IsUSD=false" />
-                            <label class="form-check-label" for="salARS">ARS</label>
+                            <label class="form-check-label" for="salARS">@Local</label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="radio" id="salUSD" name="salCurrency"
@@ -76,7 +76,7 @@
                 <div>
                     <label class="hf-field-label form-label">Importe bruto *</label>
                     <div class="input-group input-group-sm">
-                        <span class="input-group-text">@(_sf.IsUSD ? "USD" : "$")</span>
+                        <span class="input-group-text">@(_sf.IsUSD ? "USD" : Currencies.Symbol(Local))</span>
                         <input class="form-control form-control-sm" type="number" min="0" step="0.01"
                                @bind="_sf.GrossAmount" @bind:event="oninput" />
                     </div>
@@ -91,7 +91,7 @@
                     </InputSelect>
                 </div>
                 <div>
-                    <label class="hf-field-label form-label">Valor TC (ARS por USD)</label>
+                    <label class="hf-field-label form-label">Valor TC (@Local por USD)</label>
                     <input class="form-control form-control-sm" type="number" min="0" step="0.01"
                            @bind="_sf.ExchangeRate" @bind:event="oninput" />
                 </div>
@@ -141,11 +141,11 @@
                         <tr>
                             <td><span class="hf-table-code">@s.EffectiveDate.ToString("dd/MM/yyyy")</span></td>
                             <td class="fw-semibold">
-                                @(s.IsUSD ? $"USD {s.GrossAmount:N2}" : $"$ {s.GrossAmountARS:N0}")
+                                @Amount(s)
                             </td>
                             <td class="text-muted">USD @s.GrossAmountUSD.ToString("N2")</td>
                             <td class="text-muted">
-                                @EmployeeLabels.SalaryRate(s.ExchangeRateType) $@s.ExchangeRate.ToString("N2")
+                                @EmployeeLabels.SalaryRate(s.ExchangeRateType) @Currencies.Symbol(s.LocalCurrency) @s.ExchangeRate.ToString("N2")
                             </td>
                             <td><span class="hf-badge hf-badge-neutral">@EmployeeLabels.SalaryReason(s.ChangeReason)</span></td>
                             <td class="text-muted hf-text-sm">@s.Notes</td>
@@ -167,6 +167,17 @@
 @code {
     [Parameter] public List<SalaryHistory> Salaries { get; set; } = [];
 
+    /// <summary>Lugar de trabajo en el tiempo: define la moneda local (ley que rige al empleado).</summary>
+    [Parameter] public EmployeeCalendar? Calendar { get; set; }
+
+    /// <summary>Moneda local a la fecha de vigencia del formulario (ARS si no hay calendario).</summary>
+    private Currency Local => Currencies.LocalFor(Calendar?.LawCountryAt(_sf.EffectiveDate));
+
+    private static string Amount(SalaryHistory s)
+        => s.Currency == Currency.USD
+            ? $"USD {s.GrossAmount:N2}"
+            : $"{Currencies.Symbol(s.LocalCurrency)} {s.GrossAmountLocal:N0}";
+
     private bool _showSalaryForm;
     private string? _salaryError;
     private SalaryForm _sf = new();
@@ -179,20 +190,22 @@
         if (_sf.GrossAmount <= 0)                  { _salaryError = "El importe debe ser mayor a cero."; return; }
         if (_sf.ExchangeRate <= 0)                 { _salaryError = "El tipo de cambio debe ser mayor a cero."; return; }
 
-        var amountARS = _sf.IsUSD ? _sf.GrossAmount * _sf.ExchangeRate : _sf.GrossAmount;
-        var amountUSD = _sf.IsUSD ? _sf.GrossAmount : _sf.GrossAmount / _sf.ExchangeRate;
+        var local = Local;
+        var currency = _sf.IsUSD ? Currency.USD : local;
+        var (amountLocal, amountUSD) = SalaryAmounts.Compute(currency, _sf.GrossAmount, local, _sf.ExchangeRate);
 
         DbContext.SalaryHistories.Add(new SalaryHistory
         {
             TenantId         = Employee.TenantId,
             EmployeeId       = Employee.Id,
             EffectiveDate    = _sf.EffectiveDate,
-            IsUSD            = _sf.IsUSD,
+            Currency         = currency,
+            LocalCurrency    = local,
             GrossAmount      = _sf.GrossAmount,
             ExchangeRateType = _sf.ExchangeRateType,
             ExchangeRate     = _sf.ExchangeRate,
-            GrossAmountARS   = Math.Round(amountARS, 2),
-            GrossAmountUSD   = Math.Round(amountUSD, 2),
+            GrossAmountLocal = amountLocal,
+            GrossAmountUSD   = amountUSD,
             ChangeReason     = _sf.ChangeReason,
             Notes            = string.IsNullOrWhiteSpace(_sf.Notes) ? null : _sf.Notes.Trim()
         });

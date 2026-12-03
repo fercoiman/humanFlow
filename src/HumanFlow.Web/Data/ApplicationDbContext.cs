@@ -305,7 +305,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.HasIndex(x => new { x.TenantId, x.EmployeeId, x.EffectiveDate });
             entity.Property(x => x.GrossAmount).HasColumnType("decimal(18,2)");
             entity.Property(x => x.ExchangeRate).HasColumnType("decimal(18,4)");
-            entity.Property(x => x.GrossAmountARS).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.GrossAmountLocal).HasColumnType("decimal(18,2)");
             entity.Property(x => x.GrossAmountUSD).HasColumnType("decimal(18,2)");
             entity.Property(x => x.Notes).HasMaxLength(1000);
             entity.HasOne<Employee>().WithMany()

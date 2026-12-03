@@ -60,6 +60,28 @@ public sealed class EmployeeTimelineTests
     }
 
     [Fact]
+    public void uruguayan_salary_variation_is_labelled_uyu()
+    {
+        var result = EmployeeTimeline.Build([],
+        [
+            new SalaryPoint(new DateOnly(2023, 3, 1), "Ingreso", 80_000m, 2_000m, Currency.UYU),
+            new SalaryPoint(new DateOnly(2024, 1, 1), "Ajuste", 88_000m, 2_100m, Currency.UYU),
+        ]);
+        Assert.Equal("UYU +10,0 % · USD +5,0 % respecto del ajuste anterior (01/03/2023)", result.Last().Detail);
+    }
+
+    [Fact]
+    public void local_variation_is_omitted_when_the_local_currency_changes()
+    {
+        var result = EmployeeTimeline.Build([],
+        [
+            new SalaryPoint(new DateOnly(2023, 3, 1), "Ingreso", 1_500_000m, 1_500m, Currency.ARS),
+            new SalaryPoint(new DateOnly(2024, 1, 1), "Traslado", 80_000m, 2_000m, Currency.UYU),
+        ]);
+        Assert.Equal("USD +33,3 % respecto del ajuste anterior (01/03/2023)", result.Last().Detail);
+    }
+
+    [Fact]
     public void missing_usd_values_omit_usd_variation()
     {
         var result = EmployeeTimeline.Build([],

@@ -113,6 +113,15 @@ public sealed class AuditQueryTests
     }
 
     [Fact]
+    public void fields_of_old_audit_entries_keep_their_spanish_names()
+    {
+        // Entradas anteriores a la moneda UYU usan los nombres viejos de campo
+        Assert.Equal("En dólares", AuditLabels.Field("IsUSD"));
+        Assert.Equal("Sueldo bruto (ARS)", AuditLabels.Field("GrossAmountARS"));
+        Assert.Equal("Moneda", AuditLabels.Field("Currency"));
+    }
+
+    [Fact]
     public async Task unknown_field_falls_back_to_technical_name()
     {
         var c = await Setup();

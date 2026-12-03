@@ -1,0 +1,84 @@
+@* Nómina a una fecha: sueldo vigente de cada activo en moneda local y USD *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-pay-date">Nómina al</label>
+                <input id="rp-pay-date" type="date" class="form-control form-control-sm" @bind="_date" />
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">
+            Sueldos brutos vigentes. Los montos en moneda local y en USD son los guardados al cargar cada sueldo (tipo de cambio de ese día).
+            Los subtotales se muestran por moneda local: no se suman pesos argentinos con uruguayos.
+        </p>
+    </div>
+</div>
+
+@{
+    var rows = Compensation.Payroll(_date);
+    var totals = Compensation.Totals(_date);
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Total en USD</div><div class="hf-kpi-value">@Usd(totals.Sum(t => t.Usd))</div></div>
+    @foreach (var t in totals)
+    {
+        <div class="hf-kpi-card"><div class="hf-kpi-label">Total en @t.Currency (@t.Employees)</div><div class="hf-kpi-value">@Money(t.Local, t.Currency)</div></div>
+    }
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Sin sueldo cargado</div><div class="hf-kpi-value">@rows.Count(r => r.Local is null)</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-sm text-muted">Nómina al @F(_date)</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hay empleados activos a esa fecha.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Puesto</th><th>Área</th><th>Lugar de trabajo</th><th>Vigente desde</th><th class="text-end">Moneda local</th><th class="text-end">USD</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.EmployeeNumber</span></td>
+                            <td>@r.Name</td>
+                            <td>@r.Position</td>
+                            <td>@r.Unit</td>
+                            <td>@r.Workplace</td>
+                            <td class="text-nowrap">@(r.EffectiveDate is DateOnly d ? F(d) : "")</td>
+                            @if (r.Local is decimal local && r.LocalCurrency is { } currency)
+                            {
+                                <td class="text-end text-nowrap">@Money(local, currency)</td>
+                                <td class="text-end text-nowrap">@Usd(r.Usd!.Value)</td>
+                            }
+                            else
+                            {
+                                <td class="text-end text-muted" colspan="2">Sin sueldo cargado</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _date = Today;
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Nómina", $"Nómina al {F(_date)} (sueldos brutos)",
+            ["Legajo", "Nombre", "Puesto", "Área", "Lugar de trabajo", "Vigente desde", "Moneda local", "Importe local", "Importe USD"],
+            Compensation.Payroll(_date).Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.Position, r.Unit, r.Workplace,
+                r.EffectiveDate, r.LocalCurrency?.ToString() ?? "Sin sueldo cargado", r.Local, r.Usd]));
+        return Download($"informe-nomina-{_date:yyyyMMdd}.xlsx", bytes);
+    }
+}

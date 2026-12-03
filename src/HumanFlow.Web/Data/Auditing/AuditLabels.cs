@@ -67,9 +67,14 @@ public static class AuditLabels
         ["HolidayLocationId"] = "Feriados de la sede",
         ["EffectiveDate"] = "Fecha de vigencia",
         ["GrossAmount"] = "Sueldo bruto",
+        ["GrossAmountLocal"] = "Sueldo bruto (moneda local)",
+        ["Currency"] = "Moneda",
+        // Nombres anteriores a la moneda UYU (entradas viejas de auditoría)
         ["GrossAmountARS"] = "Sueldo bruto (ARS)",
-        ["GrossAmountUSD"] = "Sueldo bruto (USD)",
         ["IsUSD"] = "En dólares",
+        ["LocalCurrency"] = "Moneda local",
+        ["GrossAmountUSD"] = "Sueldo bruto (USD)",
+        
         ["ExchangeRate"] = "Tipo de cambio",
         ["ChangeReason"] = "Motivo",
         ["Notes"] = "Notas",

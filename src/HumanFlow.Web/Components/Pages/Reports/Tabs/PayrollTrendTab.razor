@@ -1,0 +1,76 @@
+@* Masa salarial de los 12 meses cerrados (sueldos vigentes al cierre de cada mes) *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-trend-date">Hasta el cierre de</label>
+                <input id="rp-trend-date" type="date" class="form-control form-control-sm" @bind="_close" />
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">Sueldos brutos vigentes al último día de cada mes. Se toma el mes completo de la fecha elegida.</p>
+    </div>
+</div>
+
+@{
+    var months = Compensation.Monthly(_close);
+    var first = months[0];
+    var last = months[^1];
+    var change = first.Usd == 0 ? (decimal?)null : Math.Round((last.Usd / first.Usd - 1) * 100, 1);
+    var currencies = months.SelectMany(m => m.ByCurrency.Select(c => c.Currency)).Distinct().Order().ToList();
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Masa salarial @MonthLabel(last.Month)</div><div class="hf-kpi-value">@Usd(last.Usd)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Variación en USD (12 meses)</div><div class="hf-kpi-value">@(change is decimal pct ? Pct(pct) : "—")</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Empleados con sueldo</div><div class="hf-kpi-value">@last.Employees</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Masa salarial mensual en USD</span>
+        <button class="btn-hf-secondary btn-sm" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <LineChart Title="Masa salarial mensual en USD" ValueFormat="N0" Suffix=" USD"
+                   Points="@months.Select(m => new ChartPoint(MonthLabel(m.Month), m.Usd)).ToList()" />
+    </div>
+    <div class="hf-table-wrapper">
+        <table class="hf-table">
+            <thead>
+                <tr>
+                    <th>Mes</th><th class="text-end">Empleados</th><th class="text-end">USD</th>
+                    @foreach (var c in currencies) { <th class="text-end">@c</th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in months)
+                {
+                    <tr>
+                        <td>@MonthLabel(m.Month)</td>
+                        <td class="text-end">@m.Employees</td>
+                        <td class="text-end text-nowrap">@Usd(m.Usd)</td>
+                        @foreach (var c in currencies)
+                        {
+                            var t = m.ByCurrency.FirstOrDefault(x => x.Currency == c);
+                            <td class="text-end text-nowrap">@(t is null ? "—" : Money(t.Local, c))</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private DateOnly _close = FirstOfMonth(Today).AddDays(-1);
+
+    private Task Export()
+    {
+        var months = Compensation.Monthly(_close);
+        var currencies = months.SelectMany(m => m.ByCurrency.Select(c => c.Currency)).Distinct().Order().ToList();
+        var bytes = ReportExport.ToXlsx("Masa salarial", $"Masa salarial de los 12 meses al {F(FirstOfMonth(_close).AddMonths(1).AddDays(-1))}",
+            ["Mes", "Empleados", "USD", .. currencies.Select(c => c.ToString())],
+            months.Select(m => (IReadOnlyList<object?>)[m.Month, m.Employees, m.Usd,
+                .. currencies.Select(c => (object?)m.ByCurrency.FirstOrDefault(x => x.Currency == c)?.Local)]));
+        return Download($"informe-masa-salarial-{_close:yyyyMM}.xlsx", bytes);
+    }
+}

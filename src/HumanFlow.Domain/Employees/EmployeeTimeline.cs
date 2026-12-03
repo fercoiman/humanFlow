@@ -19,7 +19,7 @@ public enum TimelineKind
 public sealed record TimelineEntry(DateOnly Date, TimelineKind Kind, string Title, string? Detail);
 
 /// <summary>Ajuste salarial; los montos solo se usan para calcular variaciones, nunca se muestran.</summary>
-public sealed record SalaryPoint(DateOnly EffectiveDate, string Reason, decimal AmountArs, decimal AmountUsd);
+public sealed record SalaryPoint(DateOnly EffectiveDate, string Reason, decimal AmountLocal, decimal AmountUsd, Currency LocalCurrency = Currency.ARS);
 
 /// <summary>Arma el historial completo del empleado, de la postulación a la baja.</summary>
 public static class EmployeeTimeline
@@ -49,7 +49,9 @@ public static class EmployeeTimeline
     private static string Variation(SalaryPoint previous, SalaryPoint current)
     {
         var parts = new List<string>();
-        if (previous.AmountArs > 0) parts.Add($"ARS {Percent(previous.AmountArs, current.AmountArs)}");
+        // La variación local solo tiene sentido en la misma moneda (un traslado AR→UY cambia de moneda)
+        if (previous.AmountLocal > 0 && previous.LocalCurrency == current.LocalCurrency)
+            parts.Add($"{current.LocalCurrency} {Percent(previous.AmountLocal, current.AmountLocal)}");
         if (previous.AmountUsd > 0 && current.AmountUsd > 0) parts.Add($"USD {Percent(previous.AmountUsd, current.AmountUsd)}");
         if (parts.Count == 0) return "Sin datos para comparar con el ajuste anterior";
         return $"{string.Join(" · ", parts)} respecto del ajuste anterior ({previous.EffectiveDate.ToString("dd/MM/yyyy", EsAr)})";
