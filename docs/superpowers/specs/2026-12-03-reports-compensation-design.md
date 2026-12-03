@@ -23,13 +23,20 @@ Uno solo sensato: **cuatro pestañas más en `/reports`**, con un servicio `Comp
 - **Aumentos:** cambios con vigencia dentro del período, excluyendo el sueldo de ingreso; porcentaje respecto del sueldo anterior del mismo legajo, en ARS y en USD. Promedio por motivo.
 - **Sueldos por puesto:** activos a una fecha agrupados por el puesto que tenían en esa fecha: cantidad, mínimo, promedio y máximo en ARS y USD.
 
+## Moneda: pesos uruguayos (decisión del usuario)
+
+- El sueldo pasa de "ARS o USD" a **moneda ARS, USD o UYU** (`Currency`). Migración: `IsUSD = 1 → USD`, resto `ARS`; sin pérdida de datos.
+- **Moneda local** del empleado = la del país cuya ley lo rige a la fecha de vigencia (AR → ARS, UY → UYU; otros → ARS por ahora). El formulario ofrece moneda local o USD.
+- El tipo de cambio es **moneda local por dólar**. Se guardan el **monto en moneda local** (`GrossAmountLocal`, antes `GrossAmountARS`) con su `LocalCurrency`, y el **equivalente en USD**.
+- La liquidación por despido (solo Argentina) usa el monto local de los sueldos en ARS.
+- **Informes (opción C ajustada):** cada empleado en moneda local y USD; total general en USD y **subtotales por moneda local** (no se suman pesos argentinos con uruguayos); gráficos en USD.
+
 ## Permiso
 
 Las cuatro pestañas solo aparecen y cargan datos con **"Ver informes" y "Ver compensaciones"**; ambos se verifican en el servidor al cargar y al exportar.
 
 ## Decisiones del implementador (para revisar)
 
-- Sueldos de Uruguay: el modelo solo tiene ARS/USD; se muestran como estén cargados (sin conversión a pesos uruguayos).
 - Las correcciones (motivo "Corrección") cuentan como aumento en la pestaña de aumentos, marcadas con su motivo, para que el auditor las vea.
 
 ## Pruebas
