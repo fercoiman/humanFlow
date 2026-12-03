@@ -1,0 +1,51 @@
+@namespace HumanFlow.Web.Components.Shared.Charts
+
+@* Barras horizontales de una sola serie (un color): el orden lo da quien llama
+   (mayor a menor, o el orden natural, p. ej. rangos de antigüedad). *@
+@if (Points.Count == 0)
+{
+    <p class="hf-chart-empty">Sin datos para graficar.</p>
+}
+else
+{
+    <svg class="hf-chart" role="img" aria-label="@Title" viewBox="0 0 @Width @Height" preserveAspectRatio="xMinYMin meet">
+        @for (var i = 0; i < Points.Count; i++)
+        {
+            var p = Points[i];
+            var y = Pad + i * RowHeight;
+            var width = BarWidth(p.Value);
+            var text = ChartFormat.Value(p.Value, ValueFormat, Suffix);
+            <g class="hf-chart-row">
+                <title>@($"{p.Label}: {text}")</title>
+                <rect class="hf-chart-hit" x="0" y="@ChartFormat.N(y)" width="@Width" height="@RowHeight" />
+                <text class="hf-chart-label" x="@(LabelWidth - 8)" y="@ChartFormat.N(y + RowHeight / 2.0)" text-anchor="end" dominant-baseline="middle">@Short(p.Label)</text>
+                <rect class="hf-chart-bar" x="@LabelWidth" y="@ChartFormat.N(y + (RowHeight - BarHeight) / 2.0)" width="@ChartFormat.N(width)" height="@BarHeight" rx="4" />
+                <text class="hf-chart-value" x="@ChartFormat.N(LabelWidth + width + 6)" y="@ChartFormat.N(y + RowHeight / 2.0)" dominant-baseline="middle">@text</text>
+            </g>
+        }
+    </svg>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ChartPoint> Points { get; set; } = [];
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string ValueFormat { get; set; } = "0";
+    [Parameter] public string Suffix { get; set; } = "";
+
+    private const int Width = 560;
+    private const int LabelWidth = 170;
+    private const int BarMax = 320;
+    private const int RowHeight = 28;
+    private const int BarHeight = 16;
+    private const int Pad = 4;
+
+    private int Height => Pad * 2 + Points.Count * RowHeight;
+
+    private double BarWidth(decimal value)
+    {
+        var max = Points.Max(p => p.Value);
+        return max <= 0 ? 0 : (double)(value / max) * BarMax;
+    }
+
+    private static string Short(string label) => label.Length <= 24 ? label : label[..23] + "…";
+}
