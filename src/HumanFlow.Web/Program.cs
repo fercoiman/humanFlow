@@ -6,6 +6,8 @@ using HumanFlow.Web.Components.Account;
 using HumanFlow.Web.Data;
 using HumanFlow.Web.Security;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
+using HumanFlow.Web.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -81,6 +83,10 @@ builder.Services.AddHostedService<LeaveActivationService>();
 
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
+// Diagnóstico: /health verifica la conexión a la base; cada línea de log lleva UserId y TenantId.
+builder.Services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>("database");
+builder.Services.AddScoped<CircuitHandler, LogScopeCircuitHandler>();
+
 var app = builder.Build();
 
 await StartupInitializer.InitializeAsync(app.Services);
@@ -103,7 +109,11 @@ else
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
+app.UseRequestLogScope();
 app.UseAntiforgery();
+
+// Sin autenticación: lo consultan el monitoreo y el balanceador. Solo informa Healthy/Unhealthy.
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
