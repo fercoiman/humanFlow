@@ -423,7 +423,7 @@ else
             $"Baja — {EmployeeLabels.ExitTypeName(t.ExitType)}", t.Reason)));
 
         var salaries = _salaries.Select(s => new SalaryPoint(
-            s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason), s.GrossAmountLocal, s.GrossAmountUSD));
+            s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason), s.GrossAmountLocal, s.GrossAmountUSD, s.LocalCurrency));
         _timeline = EmployeeTimeline.Build(entries, salaries).ToList();
         if (Can(Permissions.CompensationRead))
         {

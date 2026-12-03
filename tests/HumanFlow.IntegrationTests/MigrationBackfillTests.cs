@@ -78,4 +78,28 @@ public sealed class MigrationBackfillTests : IAsyncLifetime
         Assert.Equal(1_500_000m, salaries[inPesos].GrossAmountLocal);
         Assert.All(salaries.Values, s => Assert.Equal(HumanFlow.Domain.Employees.Currency.ARS, s.LocalCurrency));
     }
+
+    [Fact]
+    public async Task salary_currency_rollback_refuses_to_turn_uyu_into_ars()
+    {
+        var tenant = Guid.NewGuid();
+        var employee = Guid.NewGuid();
+        await using (var system = _sql.NewContext(bypass: true))
+        {
+            await system.Database.MigrateAsync();
+            await system.Database.ExecuteSqlAsync($"""
+                INSERT INTO Tenants (Id, Name, Slug, Status, StorageMode, CountryCode, CreatedAt, IsDeleted)
+                VALUES ({tenant}, 'Empresa UY', 'empresa-uy', 0, 0, 'UY', SYSDATETIMEOFFSET(), 0);
+                INSERT INTO Employees (Id, TenantId, EmployeeNumber, FirstName, LastName, Status, HasFamilyDependents, CreatedAt, IsDeleted)
+                VALUES ({employee}, {tenant}, 'EMP-1', 'Ana', 'Paz', 2, 0, SYSDATETIMEOFFSET(), 0);
+                INSERT INTO SalaryHistories (Id, TenantId, EmployeeId, EffectiveDate, Currency, LocalCurrency, GrossAmount, ExchangeRateType, ExchangeRate,
+                                             GrossAmountLocal, GrossAmountUSD, ChangeReason, CreatedAt, IsDeleted)
+                VALUES ({Guid.NewGuid()}, {tenant}, {employee}, '2026-01-01', 3, 3, 80000, 1, 40, 80000, 2000, 1, SYSDATETIMEOFFSET(), 0);
+                """);
+        }
+
+        await using var cli = _sql.NewContext();
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => cli.GetService<IMigrator>().MigrateAsync(BeforeSalaryCurrency));
+        Assert.Contains("moneda local distinta de ARS", error.ToString());
+    }
 }

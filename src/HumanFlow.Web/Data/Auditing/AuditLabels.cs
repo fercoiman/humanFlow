@@ -69,6 +69,9 @@ public static class AuditLabels
         ["GrossAmount"] = "Sueldo bruto",
         ["GrossAmountLocal"] = "Sueldo bruto (moneda local)",
         ["Currency"] = "Moneda",
+        // Nombres anteriores a la moneda UYU (entradas viejas de auditoría)
+        ["GrossAmountARS"] = "Sueldo bruto (ARS)",
+        ["IsUSD"] = "En dólares",
         ["LocalCurrency"] = "Moneda local",
         ["GrossAmountUSD"] = "Sueldo bruto (USD)",
         

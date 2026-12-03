@@ -14,7 +14,8 @@ public sealed record CurrencyTotal(Currency Currency, int Employees, decimal Loc
 public sealed record PayrollMonth(DateOnly Month, int Employees, decimal Usd, IReadOnlyList<CurrencyTotal> ByCurrency);
 
 public sealed record RaiseRow(Guid EmployeeId, string EmployeeNumber, string Name, DateOnly EffectiveDate, string Reason,
-    Currency LocalCurrency, decimal PreviousLocal, decimal NewLocal, decimal? LocalPercent, decimal PreviousUsd, decimal NewUsd, decimal UsdPercent);
+    Currency LocalCurrency, Currency PreviousLocalCurrency, decimal PreviousLocal, decimal NewLocal, decimal? LocalPercent,
+    decimal PreviousUsd, decimal NewUsd, decimal UsdPercent);
 
 public sealed record PositionPayRow(string Position, Currency LocalCurrency, int Employees,
     decimal MinLocal, decimal AvgLocal, decimal MaxLocal, decimal MinUsd, decimal AvgUsd, decimal MaxUsd);
@@ -86,7 +87,7 @@ public sealed class CompensationReport
             {
                 if (previous is not null && s.ChangeReason != SalaryChangeReason.Ingreso && s.EffectiveDate >= from && s.EffectiveDate <= to)
                     rows.Add(new RaiseRow(group.Key, employee.Number, employee.Name, s.EffectiveDate, EmployeeLabels.SalaryReason(s.ChangeReason),
-                        s.LocalCurrency, previous.GrossAmountLocal, s.GrossAmountLocal,
+                        s.LocalCurrency, previous.LocalCurrency, previous.GrossAmountLocal, s.GrossAmountLocal,
                         previous.LocalCurrency == s.LocalCurrency ? Percent(previous.GrossAmountLocal, s.GrossAmountLocal) : null,
                         previous.GrossAmountUSD, s.GrossAmountUSD, Percent(previous.GrossAmountUSD, s.GrossAmountUSD) ?? 0m));
                 previous = s;

@@ -136,6 +136,22 @@ public sealed class CompensationReportTests
     }
 
     [Fact]
+    public async Task raise_after_a_currency_change_keeps_the_previous_currency()
+    {
+        var c = await Setup();
+        var e = c.Hire(D(2025, 1, 1));
+        c.Pay(e, D(2025, 1, 1), 80_000, 2_000, Currency.UYU, SalaryChangeReason.Ingreso);
+        c.Pay(e, D(2026, 3, 1), 1_500_000, 1_500, Currency.ARS);
+        var report = await c.Load();
+
+        var raise = Assert.Single(report.Raises(D(2026, 1, 1), D(2026, 12, 31)));
+        Assert.Equal(Currency.UYU, raise.PreviousLocalCurrency);
+        Assert.Equal(Currency.ARS, raise.LocalCurrency);
+        Assert.Null(raise.LocalPercent);
+        Assert.Equal(-25.0m, raise.UsdPercent);
+    }
+
+    [Fact]
     public async Task by_position_uses_position_at_date()
     {
         var c = await Setup();

@@ -48,6 +48,13 @@ ALTER SECURITY POLICY rls.TenantIsolation WITH (STATE = ON);");
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Volver atrás convertiría sueldos en UYU en "pesos argentinos" sin aviso: se rechaza si hay alguno.
+            migrationBuilder.Sql(@"
+ALTER SECURITY POLICY rls.TenantIsolation WITH (STATE = OFF);
+IF EXISTS (SELECT 1 FROM dbo.SalaryHistories WHERE LocalCurrency <> 1)
+    THROW 51001, N'No se puede volver atrás: hay sueldos con moneda local distinta de ARS.', 1;
+ALTER SECURITY POLICY rls.TenantIsolation WITH (STATE = ON);");
+
             migrationBuilder.AddColumn<bool>(
                 name: "IsUSD",
                 table: "SalaryHistories",

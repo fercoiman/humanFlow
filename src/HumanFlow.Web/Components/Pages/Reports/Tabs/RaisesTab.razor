@@ -53,7 +53,7 @@
                             <td>@r.Name</td>
                             <td class="text-nowrap">@F(r.EffectiveDate)</td>
                             <td>@r.Reason</td>
-                            <td class="text-end text-nowrap">@Money(r.PreviousLocal, r.LocalCurrency)</td>
+                            <td class="text-end text-nowrap">@Money(r.PreviousLocal, r.PreviousLocalCurrency)</td>
                             <td class="text-end text-nowrap">@Money(r.NewLocal, r.LocalCurrency)</td>
                             <td class="text-end">@(r.LocalPercent is decimal p ? Pct(p) : "—")</td>
                             <td class="text-end">@Pct(r.UsdPercent)</td>
@@ -72,9 +72,9 @@
     private Task Export()
     {
         var bytes = ReportExport.ToXlsx("Aumentos", $"Cambios de sueldo del {F(_from)} al {F(_to)}",
-            ["Legajo", "Nombre", "Vigente desde", "Motivo", "Moneda local", "Anterior", "Nuevo", "% local", "Anterior USD", "Nuevo USD", "% USD"],
+            ["Legajo", "Nombre", "Vigente desde", "Motivo", "Moneda anterior", "Anterior", "Moneda", "Nuevo", "% local", "Anterior USD", "Nuevo USD", "% USD"],
             Compensation.Raises(_from, _to).Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.EffectiveDate, r.Reason,
-                r.LocalCurrency.ToString(), r.PreviousLocal, r.NewLocal, r.LocalPercent, r.PreviousUsd, r.NewUsd, r.UsdPercent]));
+                r.PreviousLocalCurrency.ToString(), r.PreviousLocal, r.LocalCurrency.ToString(), r.NewLocal, r.LocalPercent, r.PreviousUsd, r.NewUsd, r.UsdPercent]));
         return Download($"informe-aumentos-{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", bytes);
     }
 }
