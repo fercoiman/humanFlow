@@ -134,6 +134,10 @@ public sealed class HeadcountReport
             })
             .ToList();
 
+    /// <summary>Períodos de empleo de un legajo (vacío si no cuenta: borrador, borrado o de otro tenant).</summary>
+    internal IReadOnlyList<EmploymentPeriod> PeriodsOf(Guid employeeId)
+        => _people.FirstOrDefault(p => p.Employee.Id == employeeId)?.Periods ?? [];
+
     public IReadOnlyList<GroupRow> ByUnit(DateOnly at)
         => Group(ActiveOn(at).Select(p => PlaceAt(p, at).Unit));
 
