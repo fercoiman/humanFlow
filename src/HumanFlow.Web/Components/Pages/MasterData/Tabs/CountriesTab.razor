@@ -1,0 +1,203 @@
+@* Pestaña Países. *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-muted small">@_countries.Count país(es)</span>
+    @if (Can(Permissions.MasterDataManage))
+    {
+        <button class="btn btn-sm btn-primary"
+                @onclick="()=>{ _showAddCountry=true; _newCountry=new(); _errors.Clear(); }">
+            + Nuevo país
+        </button>
+    }
+</div>
+
+@if (_showAddCountry)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nuevo país</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-5">
+                <label class="form-label form-label-sm mb-1">Nombre *</label>
+                <input class="form-control form-control-sm @ErrClass("Name")"
+                       @bind="_newCountry.Name" @bind:event="oninput"
+                       placeholder="Ej. Argentina" />
+                @if (HasError("Name")) { <div class="invalid-feedback d-block">@_errors["Name"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Código ISO</label>
+                <input class="form-control form-control-sm" maxlength="3"
+                       @bind="_newCountry.IsoCode" @bind:event="oninput"
+                       placeholder="AR" />
+            </div>
+            <div class="col-sm-2">
+                <div class="form-check ms-1">
+                    <input type="checkbox" class="form-check-input" id="newCtryActive"
+                           @bind="_newCountry.IsActive" />
+                    <label class="form-check-label" for="newCtryActive">Activo</label>
+                </div>
+            </div>
+            <div class="col-sm-3 d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="SaveCountry">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary"
+                        @onclick="()=>{ _showAddCountry=false; _errors.Clear(); }">
+                    Cancelar
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<table class="table table-sm table-hover">
+    <thead class="table-light">
+        <tr>
+            <th>Nombre</th>
+            <th>ISO</th>
+            <th>Estado</th>
+            <th style="width:130px"></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var c in _countries)
+        {
+            @if (_editCountryId == c.Id)
+            {
+                <tr class="table-warning">
+                    <td><input class="form-control form-control-sm" @bind="_editCountry.Name" @bind:event="oninput" /></td>
+                    <td><input class="form-control form-control-sm" maxlength="3" @bind="_editCountry.IsoCode" @bind:event="oninput" /></td>
+                    <td>
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" @bind="_editCountry.IsActive" />
+                            <label class="form-check-label">Activo</label>
+                        </div>
+                    </td>
+                    <td>
+                        <button class="btn btn-xs btn-success me-1" @onclick="()=>UpdateCountry(c.Id)">Guardar</button>
+                        <button class="btn btn-xs btn-outline-secondary" @onclick="()=>_editCountryId=null">✕</button>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td>@c.Name</td>
+                    <td><span class="text-muted">@c.IsoCode</span></td>
+                    <td>
+                        <span class="badge @(c.IsActive ? "bg-success" : "bg-secondary")">
+                            @(c.IsActive ? "Activo" : "Inactivo")
+                        </span>
+                    </td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditCountry(c)">Editar</button>
+                        }
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteCountryId=c.Id">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@if (_deleteCountryId.HasValue)
+{
+    var countryName = _countries.FirstOrDefault(x => x.Id == _deleteCountryId)?.Name ?? "";
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Eliminar el país <strong>@countryName</strong>?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="()=>_deleteCountryId=null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="()=>DeleteCountry(_deleteCountryId!.Value)">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCountries();
+    }
+
+    private List<Country> _countries = [];
+    private bool        _showAddCountry;
+    private CountryForm _newCountry  = new();
+    private Guid?       _editCountryId;
+    private CountryForm _editCountry = new();
+    private Guid?       _deleteCountryId;
+
+    private async Task LoadCountries()
+        => _countries = await DbContext.Countries
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.Name).ToListAsync();
+
+    private async Task SaveCountry()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        _errors.Clear();
+        if (string.IsNullOrWhiteSpace(_newCountry.Name))
+            _errors["Name"] = "El nombre es requerido.";
+        if (_errors.Count > 0) return;
+
+        DbContext.Countries.Add(new Country
+        {
+            TenantId = TenantId,
+            Name     = _newCountry.Name.Trim(),
+            IsoCode  = string.IsNullOrWhiteSpace(_newCountry.IsoCode) ? null
+                           : _newCountry.IsoCode.Trim().ToUpperInvariant(),
+            IsActive = _newCountry.IsActive
+        });
+        await DbContext.SaveChangesAsync();
+        _showAddCountry = false;
+        _newCountry = new();
+        await LoadCountries();
+    }
+
+    private void StartEditCountry(Country c)
+    {
+        _editCountryId = c.Id;
+        _editCountry   = new() { Name = c.Name, IsoCode = c.IsoCode ?? "", IsActive = c.IsActive };
+    }
+
+    private async Task UpdateCountry(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.Countries.FindAsync(id);
+        if (entity is null) return;
+        entity.Name      = _editCountry.Name.Trim();
+        entity.IsoCode   = string.IsNullOrWhiteSpace(_editCountry.IsoCode) ? null
+                               : _editCountry.IsoCode.Trim().ToUpperInvariant();
+        entity.IsActive  = _editCountry.IsActive;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _editCountryId = null;
+        await LoadCountries();
+    }
+
+    private async Task DeleteCountry(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.Countries.FindAsync(id);
+        if (entity is null) return;
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _deleteCountryId = null;
+        await LoadCountries();
+    }
+
+    private sealed class CountryForm
+    {
+        public string Name    { get; set; } = "";
+        public string IsoCode { get; set; } = "";
+        public bool   IsActive { get; set; } = true;
+    }
+}

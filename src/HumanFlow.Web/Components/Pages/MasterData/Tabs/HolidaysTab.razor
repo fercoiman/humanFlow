@@ -1,0 +1,310 @@
+@* Pestaña Feriados: días no laborables por país y provincia, por año. *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <select class="form-select form-select-sm" style="width:auto" aria-label="País" value="@_holidayCountry"
+                @onchange="e => ChangeHolidayCountry(e.Value?.ToString())">
+            @foreach (var c in TenantCountries.All)
+            {
+                <option value="@c.Code">@c.Name</option>
+            }
+        </select>
+        <input class="form-control form-control-sm" style="width:11rem" placeholder="Provincia/estado (todas)" aria-label="Provincia o estado"
+               value="@_holidayState" @onchange="e => ChangeHolidayState(e.Value?.ToString())" />
+        <button class="btn btn-sm btn-outline-secondary" title="Año anterior" @onclick="() => ChangeHolidayYear(-1)">‹</button>
+        <strong>@_holidayYear</strong>
+        <button class="btn btn-sm btn-outline-secondary" title="Año siguiente" @onclick="() => ChangeHolidayYear(1)">›</button>
+        <span class="text-muted small ms-2">@_holidays.Count día(s) cargado(s) · @_holidays.Count(h => h.IsDayOff) no hábil(es)</span>
+    </div>
+    @if (Can(Permissions.MasterDataManage))
+    {
+        <div class="d-flex gap-2">
+            @if (TenantSetup.SeedableCountries.Contains(_holidayCountry))
+            {
+                <button class="btn btn-sm btn-outline-primary" @onclick="LoadNationalHolidays">Cargar feriados nacionales @_holidayYear</button>
+            }
+            else
+            {
+                <button class="btn btn-sm btn-outline-secondary" @onclick="CopyPreviousYear"
+                        title="Copia los días de @(_holidayYear - 1) de este país a @_holidayYear">Copiar año anterior</button>
+            }
+            <button class="btn btn-sm btn-primary"
+                    @onclick="() => { _showAddHoliday = true; _newHoliday = new() { Date = new DateOnly(_holidayYear, 1, 1), StateName = _holidayState }; _errors.Clear(); }">
+                + Nuevo día
+            </button>
+        </div>
+    }
+</div>
+<p class="text-muted small">
+    Cada día aplica a los empleados cuyo lugar de trabajo está en ese país (y en esa provincia/estado, si se indica).
+    Los marcados como <strong>no hábiles</strong> se descuentan de los días hábiles de las licencias y, en Argentina,
+    en los cálculos de la Ley de Contrato de Trabajo. Los días no laborables y feriados laborables son optativos para
+    el empleador privado: márquelos como no hábiles si la empresa no trabaja.
+</p>
+@if (_holidayMessage is not null)
+{
+    <div class="alert alert-success py-2 small">@_holidayMessage</div>
+}
+
+@if (_showAddHoliday)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nuevo día</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Fecha *</label>
+                <input type="date" class="form-control form-control-sm @ErrClass("HolidayDate")" @bind="_newHoliday.Date" />
+                @if (HasError("HolidayDate")) { <div class="invalid-feedback d-block">@_errors["HolidayDate"]</div> }
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Nombre *</label>
+                <input class="form-control form-control-sm @ErrClass("HolidayName")" @bind="_newHoliday.Name" @bind:event="oninput"
+                       placeholder="Ej. Día del Empleado de Comercio" />
+                @if (HasError("HolidayName")) { <div class="invalid-feedback d-block">@_errors["HolidayName"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Provincia/estado</label>
+                <input class="form-control form-control-sm" @bind="_newHoliday.StateName" placeholder="Todo el país" />
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Tipo</label>
+                <select class="form-select form-select-sm" @bind="_newHoliday.Kind">
+                    @foreach (var k in Enum.GetValues<HolidayKind>())
+                    {
+                        <option value="@k">@HolidayKindLabel(k)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-sm-2">
+                <div class="form-check mb-1">
+                    <input type="checkbox" class="form-check-input" id="hol-dayoff" @bind="_newHoliday.IsDayOff" />
+                    <label class="form-check-label" for="hol-dayoff">No hábil</label>
+                </div>
+            </div>
+        </div>
+        <div class="mt-2 d-flex gap-2">
+            <button class="btn btn-sm btn-success" @onclick="AddHoliday">Guardar</button>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="() => _showAddHoliday = false">Cancelar</button>
+        </div>
+    </div>
+}
+
+@if (_holidays.Count == 0)
+{
+    <p class="text-muted small">No hay días cargados para @TenantCountries.NameOf(_holidayCountry) en @_holidayYear.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>Fecha</th>
+                <th>Día</th>
+                <th>Nombre</th>
+                <th>Provincia/estado</th>
+                <th>Tipo</th>
+                <th>No hábil</th>
+                <th style="width:60px"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var h in _holidays)
+            {
+                <tr>
+                    <td>@h.Date.ToString("dd/MM/yyyy")</td>
+                    <td class="text-muted">@h.Date.ToString("dddd", EsAr)</td>
+                    <td>@h.Name</td>
+                    <td class="text-muted small">@(h.StateName ?? "Todo el país")</td>
+                    <td><span class="text-muted small">@HolidayKindLabel(h.Kind)</span></td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <input type="checkbox" class="form-check-input" checked="@h.IsDayOff" @onchange="() => ToggleDayOff(h.Id)"
+                                   title="Marcar si la empresa no trabaja ese día" />
+                        }
+                        else
+                        {
+                            @(h.IsDayOff ? "Sí" : "No")
+                        }
+                    </td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="() => _deleteHolidayId = h.Id">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (_deleteHolidayId.HasValue)
+{
+    var holidayName = _holidays.FirstOrDefault(x => x.Id == _deleteHolidayId)?.Name ?? "";
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Eliminar <strong>@holidayName</strong> del calendario?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => _deleteHolidayId = null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="() => DeleteHoliday(_deleteHolidayId!.Value)">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>País del tenant (código ISO); define la ley laboral y el país inicial de feriados.</summary>
+    [Parameter] public string? TenantCountry { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _holidayCountry = string.IsNullOrWhiteSpace(TenantCountry) ? "AR" : TenantCountry;
+        await LoadHolidays();
+    }
+
+    private static readonly System.Globalization.CultureInfo EsAr = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private int           _holidayYear = DateTime.Today.Year;
+    private List<Holiday> _holidays    = [];
+    private string        _holidayCountry = "AR";
+    private string?       _holidayState;
+    private bool          _showAddHoliday;
+    private HolidayForm   _newHoliday  = new();
+    private Guid?         _deleteHolidayId;
+    private string?       _holidayMessage;
+
+    private async Task LoadHolidays()
+    {
+        var from = new DateOnly(_holidayYear, 1, 1);
+        var to   = new DateOnly(_holidayYear, 12, 31);
+        var list = await DbContext.Holidays
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted && x.CountryCode == _holidayCountry && x.Date >= from && x.Date <= to)
+            .OrderBy(x => x.Date).ToListAsync();
+        // Con provincia elegida: los nacionales y los de esa provincia
+        var state = EmployeeImport.Normalize(_holidayState);
+        _holidays = state == "" ? list
+            : list.Where(h => h.StateName is null || EmployeeImport.Normalize(h.StateName) == state).ToList();
+    }
+
+    private async Task ChangeHolidayCountry(string? code)
+    {
+        _holidayCountry = string.IsNullOrWhiteSpace(code) ? "AR" : code;
+        _holidayState = null;
+        _holidayMessage = null;
+        _showAddHoliday = false;
+        await LoadHolidays();
+    }
+
+    private async Task ChangeHolidayState(string? state)
+    {
+        _holidayState = string.IsNullOrWhiteSpace(state) ? null : state.Trim();
+        _holidayMessage = null;
+        await LoadHolidays();
+    }
+
+    private async Task CopyPreviousYear()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var copied = await TenantSetup.CopyPreviousYearAsync(DbContext, TenantId, _holidayCountry, _holidayYear);
+        _holidayMessage = copied == 0
+            ? $"No hay días de {_holidayYear - 1} para copiar (o ya estaban cargados en {_holidayYear})."
+            : $"Se copiaron {copied} feriados. Revise los que cambian de fecha cada año.";
+        await LoadHolidays();
+    }
+
+    private async Task ChangeHolidayYear(int delta)
+    {
+        _holidayYear += delta;
+        _holidayMessage = null;
+        _showAddHoliday = false;
+        await LoadHolidays();
+    }
+
+    private async Task LoadNationalHolidays()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var added = await TenantSetup.SeedNationalHolidaysAsync(DbContext, TenantId, _holidayCountry, _holidayYear);
+        _holidayMessage = added == 0
+            ? $"Los feriados nacionales de {_holidayYear} ya estaban cargados."
+            : $"Se cargaron {added} día(s) de {_holidayYear}.";
+        if (_holidayCountry == "AR" && !ArgentinaHolidays.HasPublishedBridges(_holidayYear))
+            _holidayMessage += " Los días no laborables con fines turísticos de ese año todavía no están publicados: agréguelos cuando se conozcan.";
+        await LoadHolidays();
+    }
+
+    private async Task AddHoliday()
+    {
+        _errors.Clear();
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        if (string.IsNullOrWhiteSpace(_newHoliday.Name)) _errors["HolidayName"] = "El nombre es obligatorio.";
+        if (_newHoliday.Date == default) _errors["HolidayDate"] = "La fecha es obligatoria.";
+        var newState = string.IsNullOrWhiteSpace(_newHoliday.StateName) ? null : _newHoliday.StateName.Trim();
+        if (_newHoliday.Date != default
+            && await DbContext.Holidays.AnyAsync(x => x.TenantId == TenantId && !x.IsDeleted && x.CountryCode == _holidayCountry
+                                                      && x.StateName == newState && x.Date == _newHoliday.Date))
+            _errors["HolidayDate"] = "Ya hay un día cargado en esa fecha para ese país y provincia.";
+        if (_errors.Count > 0) return;
+
+        DbContext.Holidays.Add(new Holiday
+        {
+            TenantId    = TenantId,
+            CountryCode = _holidayCountry,
+            StateName   = newState,
+            Date     = _newHoliday.Date,
+            Name     = _newHoliday.Name.Trim(),
+            Kind     = _newHoliday.Kind,
+            IsDayOff = _newHoliday.IsDayOff
+        });
+        await DbContext.SaveChangesAsync();
+        _showAddHoliday = false;
+        _holidayYear = _newHoliday.Date.Year;
+        _holidayMessage = null;
+        await LoadHolidays();
+    }
+
+    private async Task ToggleDayOff(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var h = await DbContext.Holidays.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == TenantId && !x.IsDeleted);
+        if (h is null) return;
+        h.IsDayOff  = !h.IsDayOff;
+        h.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await LoadHolidays();
+    }
+
+    private async Task DeleteHoliday(Guid id)
+    {
+        _deleteHolidayId = null;
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var h = await DbContext.Holidays.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == TenantId && !x.IsDeleted);
+        if (h is null) return;
+        h.IsDeleted = true;
+        h.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await LoadHolidays();
+    }
+
+    private string HolidayKindLabel(HolidayKind k) => k switch
+    {
+        HolidayKind.National      => "Feriado nacional",
+        HolidayKind.NonWorkingDay => _holidayCountry == "UY" ? "Feriado laborable" : "Día no laborable",
+        HolidayKind.Local         => "Feriado provincial / municipal",
+        HolidayKind.Company       => "Día de la empresa / convenio",
+        _                         => k.ToString()
+    };
+
+    private sealed class HolidayForm
+    {
+        public DateOnly    Date     { get; set; }
+        public string      Name     { get; set; } = "";
+        public HolidayKind Kind     { get; set; } = HolidayKind.Company;
+        public bool        IsDayOff { get; set; } = true;
+        public string?     StateName { get; set; }
+    }
+}

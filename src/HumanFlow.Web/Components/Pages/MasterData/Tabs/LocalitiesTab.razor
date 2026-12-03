@@ -1,0 +1,253 @@
+@* Pestaña Localidades (con código postal validado según el país de la ciudad). *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-muted small">@_localities.Count localidad(es)</span>
+    @if (Can(Permissions.MasterDataManage))
+    {
+        <button class="btn btn-sm btn-primary"
+                @onclick="()=>{ _showAddLocality=true; _newLocality=new(); _errors.Clear(); }">
+            + Nueva localidad
+        </button>
+    }
+</div>
+
+@if (_showAddLocality)
+{
+    <div class="hf-add-form mb-3">
+        <div class="hf-add-form-title">Nueva localidad</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Ciudad *</label>
+                <select class="form-select form-select-sm @ErrClass("LocalityCityId")" @bind="_newLocality.CityId">
+                    <option value="">-- Seleccione --</option>
+                    @foreach (var ci in _cities)
+                    {
+                        <option value="@ci.Id">@ci.Country?.Name — @ci.Name</option>
+                    }
+                </select>
+                @if (HasError("LocalityCityId")) { <div class="invalid-feedback d-block">@_errors["LocalityCityId"]</div> }
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label form-label-sm mb-1">Nombre *</label>
+                <input class="form-control form-control-sm @ErrClass("LocalityName")"
+                       @bind="_newLocality.Name" @bind:event="oninput"
+                       placeholder="Ej. Palermo" />
+                @if (HasError("LocalityName")) { <div class="invalid-feedback d-block">@_errors["LocalityName"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <label class="form-label form-label-sm mb-1">Código postal</label>
+                <input class="form-control form-control-sm @ErrClass("LocalityPostalCode")"
+                       @bind="_newLocality.PostalCode" @bind:event="oninput"
+                       placeholder="Ej. C1425" />
+                @if (HasError("LocalityPostalCode")) { <div class="invalid-feedback d-block">@_errors["LocalityPostalCode"]</div> }
+            </div>
+            <div class="col-sm-2">
+                <div class="form-check ms-1 mt-3">
+                    <input type="checkbox" class="form-check-input" id="newLocActive" @bind="_newLocality.IsActive" />
+                    <label class="form-check-label" for="newLocActive">Activo</label>
+                </div>
+            </div>
+            <div class="col-sm-2 d-flex gap-2">
+                <button class="btn btn-sm btn-success" @onclick="SaveLocality">Guardar</button>
+                <button class="btn btn-sm btn-outline-secondary"
+                        @onclick="()=>{ _showAddLocality=false; _errors.Clear(); }">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+<table class="table table-sm table-hover">
+    <thead class="table-light">
+        <tr>
+            <th>Ciudad</th>
+            <th>Localidad</th>
+            <th>Código postal</th>
+            <th>Estado</th>
+            <th style="width:130px"></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var l in _localities)
+        {
+            @if (_editLocalityId == l.Id)
+            {
+                <tr class="table-warning">
+                    <td>
+                        <select class="form-select form-select-sm" @bind="_editLocality.CityId">
+                            @foreach (var ci in _cities)
+                            {
+                                <option value="@ci.Id">@ci.Country?.Name — @ci.Name</option>
+                            }
+                        </select>
+                    </td>
+                    <td><input class="form-control form-control-sm" @bind="_editLocality.Name" @bind:event="oninput" /></td>
+                    <td>
+                        <input class="form-control form-control-sm @ErrClass("EditLocalityPostalCode")" @bind="_editLocality.PostalCode" @bind:event="oninput" />
+                        @if (HasError("EditLocalityPostalCode")) { <div class="invalid-feedback d-block">@_errors["EditLocalityPostalCode"]</div> }
+                    </td>
+                    <td>
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" @bind="_editLocality.IsActive" />
+                            <label class="form-check-label">Activo</label>
+                        </div>
+                    </td>
+                    <td>
+                        <button class="btn btn-xs btn-success me-1" @onclick="()=>UpdateLocality(l.Id)">Guardar</button>
+                        <button class="btn btn-xs btn-outline-secondary" @onclick="()=>_editLocalityId=null">✕</button>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td>@l.City?.Name</td>
+                    <td>@l.Name</td>
+                    <td><span class="text-muted">@l.PostalCode</span></td>
+                    <td>
+                        <span class="badge @(l.IsActive ? "bg-success" : "bg-secondary")">
+                            @(l.IsActive ? "Activo" : "Inactivo")
+                        </span>
+                    </td>
+                    <td>
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-secondary me-1" @onclick="()=>StartEditLocality(l)">Editar</button>
+                        }
+                        @if (Can(Permissions.MasterDataManage))
+                        {
+                            <button class="btn btn-xs btn-outline-danger" @onclick="()=>_deleteLocalityId=l.Id">✕</button>
+                        }
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@if (_deleteLocalityId.HasValue)
+{
+    var localityName = _localities.FirstOrDefault(x => x.Id == _deleteLocalityId)?.Name ?? "";
+    <div class="hf-delete-overlay">
+        <div class="hf-delete-box">
+            <p>¿Eliminar la localidad <strong>@localityName</strong>?</p>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button class="btn btn-sm btn-outline-secondary" @onclick="()=>_deleteLocalityId=null">Cancelar</button>
+                <button class="btn btn-sm btn-danger" @onclick="()=>DeleteLocality(_deleteLocalityId!.Value)">Eliminar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCities();
+        await LoadLocalities();
+    }
+
+    private List<Locality> _localities = [];
+    private List<City> _cities = [];
+    private bool         _showAddLocality;
+    private LocalityForm _newLocality  = new();
+    private Guid?        _editLocalityId;
+    private LocalityForm _editLocality = new();
+    private Guid?        _deleteLocalityId;
+
+    private async Task LoadCities()
+        => _cities = await DbContext.Cities
+            .Include(x => x.Country)
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.Country!.Name).ThenBy(x => x.Name).ToListAsync();
+
+    private async Task LoadLocalities()
+        => _localities = await DbContext.Localities
+            .Include(x => x.City).ThenInclude(x => x!.Country)
+            .Where(x => x.TenantId == TenantId && !x.IsDeleted)
+            .OrderBy(x => x.City!.Name).ThenBy(x => x.Name).ToListAsync();
+
+    private async Task SaveLocality()
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        _errors.Clear();
+        if (string.IsNullOrWhiteSpace(_newLocality.CityId))
+            _errors["LocalityCityId"] = "Seleccione una ciudad.";
+        if (string.IsNullOrWhiteSpace(_newLocality.Name))
+            _errors["LocalityName"] = "El nombre es requerido.";
+        if (!PostalCodeFormat.TryNormalize(_newLocality.PostalCode, CountryIsoForCity(_newLocality.CityId),
+                                           out var postalCode, out var postalError))
+            _errors["LocalityPostalCode"] = postalError!;
+        if (_errors.Count > 0) return;
+
+        DbContext.Localities.Add(new Locality
+        {
+            TenantId   = TenantId,
+            CityId     = Guid.Parse(_newLocality.CityId),
+            Name       = _newLocality.Name.Trim(),
+            PostalCode = postalCode,
+            IsActive   = _newLocality.IsActive
+        });
+        await DbContext.SaveChangesAsync();
+        _showAddLocality = false;
+        _newLocality = new();
+        await LoadLocalities();
+    }
+
+    private void StartEditLocality(Locality l)
+    {
+        _errors.Clear();
+        _editLocalityId = l.Id;
+        _editLocality   = new() { CityId = l.CityId.ToString(), Name = l.Name, PostalCode = l.PostalCode ?? "", IsActive = l.IsActive };
+    }
+
+    private async Task UpdateLocality(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        _errors.Clear();
+        if (!PostalCodeFormat.TryNormalize(_editLocality.PostalCode, CountryIsoForCity(_editLocality.CityId),
+                                           out var postalCode, out var postalError))
+        {
+            _errors["EditLocalityPostalCode"] = postalError!;
+            return;
+        }
+
+        var entity = await DbContext.Localities.FindAsync(id);
+        if (entity is null) return;
+        if (Guid.TryParse(_editLocality.CityId, out var cityGuid))
+            entity.CityId = cityGuid;
+        entity.Name       = _editLocality.Name.Trim();
+        entity.PostalCode = postalCode;
+        entity.IsActive   = _editLocality.IsActive;
+        entity.UpdatedAt  = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _editLocalityId = null;
+        await LoadLocalities();
+    }
+
+    private string? CountryIsoForCity(string? cityId)
+        => Guid.TryParse(cityId, out var id) ? _cities.FirstOrDefault(c => c.Id == id)?.Country?.IsoCode : null;
+
+    private async Task DeleteLocality(Guid id)
+    {
+        if (!await Authorize(Permissions.MasterDataManage)) return;
+        var entity = await DbContext.Localities.FindAsync(id);
+        if (entity is null) return;
+        entity.IsDeleted = true;
+        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _deleteLocalityId = null;
+        await LoadLocalities();
+    }
+
+    private sealed class LocalityForm
+    {
+        public string CityId     { get; set; } = "";
+        public string Name       { get; set; } = "";
+        public string PostalCode { get; set; } = "";
+        public bool   IsActive   { get; set; } = true;
+    }
+}

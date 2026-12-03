@@ -1,0 +1,643 @@
+@* Pestaña Pipeline: postulaciones, candidatos, entrevistas y alta o vínculo del legajo al contratar. *@
+@inject NavigationManager Nav
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Pipeline de candidatos</h2>
+        @if (!_showCandidateForm)
+        {
+            @if (Can(Permissions.RecruitmentManage))
+            {
+                <button class="btn btn-primary btn-sm" @onclick="() => _showCandidateForm = true">+ Agregar candidato</button>
+            }
+        }
+    </div>
+    <div class="hf-section-body">
+        @if (_showCandidateForm)
+        {
+            <div class="hf-add-form" style="margin-bottom:1.5rem">
+                <p class="hf-add-form-title">Nuevo candidato</p>
+                <div class="hf-form-grid">
+                    <div>
+                        <label class="hf-field-label form-label">Nombre <span style="color:var(--color-destructive)">*</span></label>
+                        <input class="form-control form-control-sm" @bind="_cf.FirstName" />
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label">Apellido <span style="color:var(--color-destructive)">*</span></label>
+                        <input class="form-control form-control-sm" @bind="_cf.LastName" />
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label">Email</label>
+                        <input class="form-control form-control-sm" type="email" @bind="_cf.Email" />
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label">Teléfono</label>
+                        <input class="form-control form-control-sm" @bind="_cf.Phone" />
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label">LinkedIn</label>
+                        <input class="form-control form-control-sm" @bind="_cf.LinkedInUrl" />
+                    </div>
+                    <div>
+                        <label class="hf-field-label form-label">Fuente</label>
+                        <InputSelect TValue="CandidateSource" @bind-Value="_cf.Source" class="form-select form-select-sm">
+                            <option value="@CandidateSource.Direct">Postulación directa</option>
+                            <option value="@CandidateSource.LinkedIn">LinkedIn</option>
+                            <option value="@CandidateSource.InternalReferral">Referido interno</option>
+                            <option value="@CandidateSource.JobBoard">Portal de empleo</option>
+                            <option value="@CandidateSource.Agency">Agencia</option>
+                            <option value="@CandidateSource.Other">Otro</option>
+                        </InputSelect>
+                    </div>
+                    @if (_cf.Source == CandidateSource.InternalReferral)
+                    {
+                        <div>
+                            <label class="hf-field-label form-label">Referido por</label>
+                            <select class="form-select form-select-sm" @bind="_cf.ReferredByEmployeeId">
+                                <option value="">— Sin especificar —</option>
+                                @foreach (var emp in Employees)
+                                {
+                                    <option value="@emp.Id">@emp.FullName</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <div class="hf-form-grid-full">
+                        <label class="hf-field-label form-label">Notas</label>
+                        <textarea class="form-control form-control-sm" rows="2" @bind="_cf.Notes"></textarea>
+                    </div>
+                    @if (!string.IsNullOrEmpty(_cfError))
+                    {
+                        <div class="hf-alert-error hf-form-grid-full">@_cfError</div>
+                    }
+                </div>
+                <div class="hf-form-actions">
+                    <button class="btn btn-primary btn-sm" @onclick="SaveCandidate">Agregar al pipeline</button>
+                    <button class="btn-hf-secondary" @onclick="() => { _showCandidateForm = false; _cfError = null; _cf = new(); }">Cancelar</button>
+                </div>
+            </div>
+        }
+
+        @if (Applications.Count == 0 && !_showCandidateForm)
+        {
+            <div style="padding:3rem;text-align:center;color:var(--color-foreground-muted)">
+                No hay candidatos en este pipeline. Usa "+ Agregar candidato" para comenzar.
+            </div>
+        }
+
+        @if (Applications.Count > 0)
+        {
+            <div class="hf-table-wrapper">
+                <table class="hf-table">
+                    <thead>
+                        <tr>
+                            <th>Candidato</th>
+                            <th>Fuente</th>
+                            <th>Fecha</th>
+                            <th>Estado</th>
+                            <th style="text-align:center">Entrevistas</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var app in Applications.OrderBy(a => a.ApplicationDate))
+                        {
+                            var cand = CandidateMap.GetValueOrDefault(app.CandidateId);
+                            var ivList = InterviewMap.GetValueOrDefault(app.Id, []);
+                            var isExp = _expandedAppId == app.Id;
+
+                            <tr>
+                                <td>
+                                    <div style="font-weight:600">@(cand?.FullName ?? "—")</div>
+                                    @if (!string.IsNullOrEmpty(cand?.Email))
+                                    {
+                                        <div style="font-size:.8125rem;color:var(--color-foreground-muted)">@cand.Email</div>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="hf-badge hf-badge-neutral">@SourceLabel(cand?.Source ?? CandidateSource.Other)</span>
+                                </td>
+                                <td style="color:var(--color-foreground-muted)">@app.ApplicationDate.ToString("dd/MM/yyyy")</td>
+                                <td><span class="@AppStatusClass(app.Status)">@AppStatusLabel(app.Status)</span></td>
+                                <td style="text-align:center;color:var(--color-foreground-muted)">@ivList.Count</td>
+                                <td style="text-align:right">
+                                    <button class="btn-hf-secondary" style="padding:.25rem .75rem;font-size:.75rem"
+                                            @onclick="() => ToggleApp(app.Id)">
+                                        @(isExp ? "Cerrar" : "Ver")
+                                    </button>
+                                </td>
+                            </tr>
+
+                            @if (isExp)
+                            {
+                                <tr>
+                                    <td colspan="6" style="padding:0">
+                                        <div class="hf-review-detail">
+                                            <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap">
+                                                <span class="hf-field-label" style="margin:0;white-space:nowrap">Estado</span>
+                                                <select class="form-select form-select-sm" style="width:auto" disabled="@(!Can(Permissions.RecruitmentManage))"
+                                                        @onchange="async e => { if (e.Value != null) await UpdateAppStatus(app.Id, Enum.Parse<JobApplicationStatus>(e.Value.ToString()!)); }">
+                                                    @foreach (var s in Enum.GetValues<JobApplicationStatus>())
+                                                    {
+                                                        <option value="@s" selected="@(s == app.Status)">@AppStatusLabel(s)</option>
+                                                    }
+                                                </select>
+                                                @if (!string.IsNullOrEmpty(app.Notes))
+                                                {
+                                                    <span style="font-size:.8125rem;color:var(--color-foreground-muted);font-style:italic">@app.Notes</span>
+                                                }
+                                            </div>
+
+                                            @if (app.Status == JobApplicationStatus.Hired && Can(Permissions.RecruitmentManage) && Can(Permissions.EmployeesManage))
+                                            {
+                                                <div class="hf-termination-panel" style="margin-bottom:1rem">
+                                                    @if (app.HiredEmployeeId is Guid hiredId)
+                                                    {
+                                                        var hiredEmp = Employees.FirstOrDefault(e => e.Id == hiredId);
+                                                        <span class="hf-field-label" style="margin:0">Legajo:</span>
+                                                        <a href="employees/@hiredId">@(hiredEmp?.FullName ?? "ver legajo") @(hiredEmp is null ? "" : $"({hiredEmp.EmployeeNumber})")</a>
+                                                        @if (_unlinkConfirmAppId == app.Id)
+                                                        {
+                                                            <span style="font-size:.8125rem;color:var(--color-foreground-muted);margin-left:.75rem">¿Desvincular el legajo de esta postulación?</span>
+                                                            <button class="btn btn-xs btn-danger ms-1" @onclick="() => UnlinkHiredEmployee(app.Id)">Sí, desvincular</button>
+                                                            <button class="btn btn-xs btn-outline-secondary ms-1" @onclick="() => _unlinkConfirmAppId = null">Cancelar</button>
+                                                        }
+                                                        else
+                                                        {
+                                                            <button class="btn btn-xs btn-outline-danger ms-2" @onclick="() => _unlinkConfirmAppId = app.Id">Desvincular</button>
+                                                        }
+                                                    }
+                                                    else
+                                                    {
+                                                        var sameEmail = SameEmailEmployee(cand);
+                                                        <div style="font-size:.875rem;margin-bottom:.5rem">Candidato contratado sin legajo vinculado.</div>
+                                                        @if (sameEmail is not null)
+                                                        {
+                                                            <div class="hf-termination-warning" style="margin-bottom:.5rem">
+                                                                Ya existe el legajo <strong>@sameEmail.FullName (@sameEmail.EmployeeNumber)</strong> con el mismo email. Si es la misma persona, vincúlelo en lugar de crear uno nuevo.
+                                                            </div>
+                                                        }
+                                                        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+                                                            <button class="btn btn-primary btn-sm" @onclick="() => CreateEmployeeFromCandidate(app.Id)">Crear legajo desde el candidato</button>
+                                                            <span style="font-size:.8125rem;color:var(--color-foreground-muted)">o</span>
+                                                            <select class="form-select form-select-sm" style="width:auto"
+                                                                    @onchange="e => _hireLinkSelection[app.Id] = e.Value?.ToString() ?? string.Empty">
+                                                                <option value="">-- Vincular legajo existente --</option>
+                                                                @foreach (var emp in Employees)
+                                                                {
+                                                                    <option value="@emp.Id" selected="@(sameEmail?.Id == emp.Id && !_hireLinkSelection.ContainsKey(app.Id))">@emp.FullName (@emp.EmployeeNumber)</option>
+                                                                }
+                                                            </select>
+                                                            <button class="btn-hf-secondary" @onclick="() => LinkHiredEmployee(app.Id, sameEmail?.Id)">Vincular</button>
+                                                        </div>
+                                                        @if (_hireErrorAppId == app.Id && !string.IsNullOrEmpty(_hireError))
+                                                        {
+                                                            <div class="hf-alert-error" style="margin-top:.5rem">@_hireError</div>
+                                                        }
+                                                    }
+                                                </div>
+                                            }
+
+                                            @if (!string.IsNullOrEmpty(cand?.Phone) || !string.IsNullOrEmpty(cand?.LinkedInUrl))
+                                            {
+                                                <div style="margin-bottom:1rem;display:flex;gap:1.5rem;font-size:.875rem">
+                                                    @if (!string.IsNullOrEmpty(cand?.Phone))
+                                                    {
+                                                        <span><span class="hf-field-label" style="margin:0">Tel:</span> @cand.Phone</span>
+                                                    }
+                                                    @if (!string.IsNullOrEmpty(cand?.LinkedInUrl))
+                                                    {
+                                                        <span><span class="hf-field-label" style="margin:0">LinkedIn:</span> @cand.LinkedInUrl</span>
+                                                    }
+                                                </div>
+                                            }
+
+                                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
+                                                <span class="hf-field-label" style="margin:0;text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">
+                                                    Entrevistas (@ivList.Count)
+                                                </span>
+                                                @if (_interviewFormAppId != app.Id)
+                                                {
+                                                    @if (Can(Permissions.RecruitmentManage))
+                                                    {
+                                                        <button class="btn-hf-secondary" style="padding:.2rem .625rem;font-size:.75rem"
+                                                                @onclick="() => OpenInterviewForm(app.Id)">
+                                                            + Registrar
+                                                        </button>
+                                                    }
+                                                }
+                                            </div>
+
+                                            @if (ivList.Count > 0)
+                                            {
+                                                <table class="hf-table" style="margin-bottom:1rem">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Tipo</th>
+                                                            <th>Fecha</th>
+                                                            <th>Entrevistador</th>
+                                                            <th>Estado</th>
+                                                            <th>Calif.</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var iv in ivList.OrderBy(i => i.ScheduledDate))
+                                                        {
+                                                            <tr>
+                                                                <td>
+                                                                    <span class="hf-badge hf-badge-neutral" style="font-size:.7rem">@IntTypeLabel(iv.Type)</span>
+                                                                </td>
+                                                                <td style="color:var(--color-foreground-muted)">@(iv.ScheduledDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                                                <td style="color:var(--color-foreground-muted)">@GetEmployeeName(iv.InterviewerEmployeeId)</td>
+                                                                <td>
+                                                                    <span class="@IntStatusClass(iv.Status)" style="font-size:.75rem">@IntStatusLabel(iv.Status)</span>
+                                                                </td>
+                                                                <td>
+                                                                    @if (iv.Rating.HasValue)
+                                                                    {
+                                                                        <span class="hf-badge hf-badge-primary" style="font-size:.7rem">★ @iv.Rating</span>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span style="color:var(--color-foreground-muted)">—</span>
+                                                                    }
+                                                                </td>
+                                                            </tr>
+                                                            @if (!string.IsNullOrEmpty(iv.Feedback))
+                                                            {
+                                                                <tr>
+                                                                    <td colspan="5" style="padding:.25rem 1rem .5rem;font-size:.8125rem;color:var(--color-foreground-muted);font-style:italic;background:var(--color-muted)">
+                                                                        @iv.Feedback
+                                                                    </td>
+                                                                </tr>
+                                                            }
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            }
+
+                                            @if (_interviewFormAppId == app.Id)
+                                            {
+                                                <div class="hf-add-form">
+                                                    <p class="hf-add-form-title">Registrar entrevista</p>
+                                                    <div class="hf-form-grid">
+                                                        <div>
+                                                            <label class="hf-field-label form-label">Tipo</label>
+                                                            <InputSelect TValue="InterviewType" @bind-Value="_iff.Type" class="form-select form-select-sm">
+                                                                <option value="@InterviewType.Phone">Telefónica</option>
+                                                                <option value="@InterviewType.Video">Videoconferencia</option>
+                                                                <option value="@InterviewType.InPerson">Presencial</option>
+                                                                <option value="@InterviewType.Technical">Técnica</option>
+                                                                <option value="@InterviewType.Cultural">Cultural</option>
+                                                            </InputSelect>
+                                                        </div>
+                                                        <div>
+                                                            <label class="hf-field-label form-label">Fecha</label>
+                                                            <HfInputDate TValue="DateOnly?" @bind-Value="_iff.ScheduledDate" class="form-control form-control-sm" />
+                                                        </div>
+                                                        <div>
+                                                            <label class="hf-field-label form-label">Entrevistador</label>
+                                                            <select class="form-select form-select-sm" @bind="_iff.InterviewerEmployeeId">
+                                                                <option value="">— Sin asignar —</option>
+                                                                @foreach (var emp in Employees)
+                                                                {
+                                                                    <option value="@emp.Id">@emp.FullName</option>
+                                                                }
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label class="hf-field-label form-label">Estado</label>
+                                                            <InputSelect TValue="InterviewStatus" @bind-Value="_iff.Status" class="form-select form-select-sm">
+                                                                <option value="@InterviewStatus.Scheduled">Programada</option>
+                                                                <option value="@InterviewStatus.Completed">Completada</option>
+                                                                <option value="@InterviewStatus.Cancelled">Cancelada</option>
+                                                                <option value="@InterviewStatus.NoShow">No presentó</option>
+                                                            </InputSelect>
+                                                        </div>
+                                                        @if (_iff.Status == InterviewStatus.Completed)
+                                                        {
+                                                            <div>
+                                                                <label class="hf-field-label form-label">Calificación (1–5)</label>
+                                                                <input class="form-control form-control-sm" type="number" min="1" max="5" @bind="_iff.Rating" />
+                                                            </div>
+                                                        }
+                                                        <div class="hf-form-grid-full">
+                                                            <label class="hf-field-label form-label">Feedback / Notas</label>
+                                                            <textarea class="form-control form-control-sm" rows="2" @bind="_iff.Feedback"></textarea>
+                                                        </div>
+                                                        @if (!string.IsNullOrEmpty(_iffError))
+                                                        {
+                                                            <div class="hf-alert-error hf-form-grid-full">@_iffError</div>
+                                                        }
+                                                    </div>
+                                                    <div class="hf-form-actions">
+                                                        <button class="btn btn-primary btn-sm" @onclick="() => SaveInterview(app.Id)">Guardar entrevista</button>
+                                                        <button class="btn-hf-secondary" @onclick="() => { _interviewFormAppId = null; _iffError = null; }">Cancelar</button>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<JobApplication> Applications { get; set; } = [];
+    [Parameter] public Dictionary<Guid, Candidate> CandidateMap { get; set; } = [];
+    [Parameter] public Dictionary<Guid, List<Interview>> InterviewMap { get; set; } = [];
+
+    private bool _showCandidateForm;
+    private string? _cfError;
+    private CandidateForm _cf = new();
+    private Guid? _expandedAppId;
+    private Guid? _interviewFormAppId;
+    private string? _iffError;
+    private InterviewForm _iff = new();
+
+    private void ToggleApp(Guid id)
+    {
+        if (_expandedAppId == id)
+        {
+            _expandedAppId = null;
+        }
+        else
+        {
+            _expandedAppId = id;
+        }
+        _interviewFormAppId = null;
+        _iffError = null;
+    }
+
+    private readonly Dictionary<Guid, string> _hireLinkSelection = [];
+    private Guid? _unlinkConfirmAppId;
+    private string? _hireError;
+    private Guid? _hireErrorAppId;
+
+    private Employee? SameEmailEmployee(Candidate? cand)
+        => string.IsNullOrWhiteSpace(cand?.Email)
+            ? null
+            : Employees.FirstOrDefault(e => string.Equals(e.Email?.Trim(), cand.Email.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private async Task CreateEmployeeFromCandidate(Guid appId)
+    {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
+        _hireError = null;
+        var app = await DbContext.JobApplications.FindAsync(appId);
+        var cand = app is null ? null : CandidateMap.GetValueOrDefault(app.CandidateId);
+        if (app is null || cand is null || app.HiredEmployeeId is not null || app.TenantId != Requisition.TenantId)
+        {
+            (_hireErrorAppId, _hireError) = (appId, "La postulación ya no está disponible.");
+            return;
+        }
+
+        var employee = new Employee
+        {
+            TenantId       = app.TenantId,
+            EmployeeNumber = await EmployeeNumbers.NextAsync(DbContext, app.TenantId),
+            FirstName      = cand.FirstName.Trim(),
+            LastName       = cand.LastName.Trim(),
+            Email          = string.IsNullOrWhiteSpace(cand.Email) ? null : cand.Email.Trim().ToLowerInvariant(),
+            Phone          = string.IsNullOrWhiteSpace(cand.Phone) ? null : cand.Phone.Trim(),
+            // Borrador: RRHH completa fecha de ingreso, puesto y datos personales en el legajo
+            Status         = EmployeeStatus.Draft,
+            JobPositionId      = Requisition.JobPositionId,
+            OrganizationUnitId = Requisition.OrganizationUnitId
+        };
+        DbContext.Employees.Add(employee);
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = app.TenantId,
+            EmployeeId  = employee.Id,
+            EventType   = EmployeeEventTypes.Created,
+            Title       = "Alta del legajo desde reclutamiento",
+            Description = ApplicationLinkText.Describe($"{cand.FirstName} {cand.LastName}", Requisition.RequisitionNumber, Requisition.Title)
+        });
+        app.HiredEmployeeId = employee.Id;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        Nav.NavigateTo($"/employees/{employee.Id}");
+    }
+
+    private async Task LinkHiredEmployee(Guid appId, Guid? suggestedEmployeeId)
+    {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
+        _hireError = null;
+        var selected = _hireLinkSelection.TryGetValue(appId, out var sel) && Guid.TryParse(sel, out var g) ? g : suggestedEmployeeId;
+        if (selected is null)
+        {
+            (_hireErrorAppId, _hireError) = (appId, "Seleccione el legajo a vincular.");
+            return;
+        }
+        var app = await DbContext.JobApplications.FindAsync(appId);
+        var employee = Employees.FirstOrDefault(e => e.Id == selected);
+        if (app is null || employee is null || app.HiredEmployeeId is not null || app.TenantId != employee.TenantId)
+        {
+            (_hireErrorAppId, _hireError) = (appId, "No se pudo vincular la postulación.");
+            return;
+        }
+        app.HiredEmployeeId = employee.Id;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = app.TenantId,
+            EmployeeId  = employee.Id,
+            EventType   = EmployeeEventTypes.ApplicationLinked,
+            Title       = ApplicationLinkText.LinkedTitle,
+            Description = DescribeApplication(app)
+        });
+        await DbContext.SaveChangesAsync();
+        _hireLinkSelection.Remove(appId);
+        await ReloadAsync();
+    }
+
+    private async Task UnlinkHiredEmployee(Guid appId)
+    {
+        _unlinkConfirmAppId = null;
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        if (!await Authorize(Permissions.EmployeesManage)) return;
+        var app = await DbContext.JobApplications.FindAsync(appId);
+        if (app is null || app.HiredEmployeeId is not Guid employeeId || app.TenantId != Requisition.TenantId) return;
+
+        app.HiredEmployeeId = null;
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        DbContext.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId    = app.TenantId,
+            EmployeeId  = employeeId,
+            EventType   = EmployeeEventTypes.ApplicationUnlinked,
+            Title       = ApplicationLinkText.UnlinkedTitle,
+            Description = DescribeApplication(app)
+        });
+        await DbContext.SaveChangesAsync();
+        await ReloadAsync();
+    }
+
+    private string DescribeApplication(JobApplication app)
+    {
+        var cand = CandidateMap.GetValueOrDefault(app.CandidateId);
+        return ApplicationLinkText.Describe(cand is null ? "Candidato" : $"{cand.FirstName} {cand.LastName}",
+                                            Requisition.RequisitionNumber, Requisition.Title);
+    }
+
+    private async Task UpdateAppStatus(Guid appId, JobApplicationStatus newStatus)
+    {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        var tracked = await DbContext.JobApplications.FindAsync(appId);
+        if (tracked is null) return;
+        tracked.Status = newStatus;
+        tracked.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        await ReloadAsync();
+    }
+
+    private async Task SaveCandidate()
+    {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        _cfError = null;
+        if (string.IsNullOrWhiteSpace(_cf.FirstName) || string.IsNullOrWhiteSpace(_cf.LastName))
+        {
+            _cfError = "El nombre y apellido son obligatorios.";
+            return;
+        }
+
+        var candidate = new Candidate
+        {
+            TenantId = Requisition.TenantId,
+            FirstName = _cf.FirstName.Trim(),
+            LastName = _cf.LastName.Trim(),
+            Email = string.IsNullOrWhiteSpace(_cf.Email) ? null : _cf.Email.Trim(),
+            Phone = string.IsNullOrWhiteSpace(_cf.Phone) ? null : _cf.Phone.Trim(),
+            LinkedInUrl = string.IsNullOrWhiteSpace(_cf.LinkedInUrl) ? null : _cf.LinkedInUrl.Trim(),
+            Source = _cf.Source,
+            ReferredByEmployeeId = ToGuid(_cf.ReferredByEmployeeId),
+            Notes = string.IsNullOrWhiteSpace(_cf.Notes) ? null : _cf.Notes.Trim()
+        };
+        DbContext.Candidates.Add(candidate);
+
+        DbContext.JobApplications.Add(new JobApplication
+        {
+            TenantId = Requisition.TenantId,
+            CandidateId = candidate.Id,
+            JobRequisitionId = Requisition.Id,
+            ApplicationDate = DateOnly.FromDateTime(DateTime.Today),
+            Status = JobApplicationStatus.New
+        });
+
+        await DbContext.SaveChangesAsync();
+        _showCandidateForm = false;
+        _cf = new CandidateForm();
+        await ReloadAsync();
+    }
+
+    private void OpenInterviewForm(Guid appId)
+    {
+        _interviewFormAppId = appId;
+        _iff = new InterviewForm();
+        _iffError = null;
+    }
+
+    private async Task SaveInterview(Guid appId)
+    {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        _iffError = null;
+
+        DbContext.Interviews.Add(new Interview
+        {
+            TenantId = Requisition.TenantId,
+            JobApplicationId = appId,
+            Type = _iff.Type,
+            ScheduledDate = _iff.ScheduledDate,
+            InterviewerEmployeeId = ToGuid(_iff.InterviewerEmployeeId),
+            Status = _iff.Status,
+            Rating = _iff.Status == InterviewStatus.Completed ? _iff.Rating : null,
+            Feedback = string.IsNullOrWhiteSpace(_iff.Feedback) ? null : _iff.Feedback.Trim()
+        });
+
+        var app = Applications.FirstOrDefault(a => a.Id == appId);
+        if (app is not null && (app.Status == JobApplicationStatus.New || app.Status == JobApplicationStatus.Screening))
+        {
+            var trackedApp = await DbContext.JobApplications.FindAsync(appId);
+            if (trackedApp is not null)
+            {
+                trackedApp.Status = JobApplicationStatus.Interview;
+                trackedApp.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+        }
+
+        await DbContext.SaveChangesAsync();
+        _interviewFormAppId = null;
+        _iff = new InterviewForm();
+        await ReloadAsync();
+    }
+
+    private static string SourceLabel(CandidateSource s) => s switch
+    {
+        CandidateSource.LinkedIn         => "LinkedIn",
+        CandidateSource.InternalReferral => "Referido interno",
+        CandidateSource.JobBoard         => "Portal de empleo",
+        CandidateSource.Direct           => "Postulación directa",
+        CandidateSource.Agency           => "Agencia",
+        _                                => "Otro"
+    };
+
+    private static string AppStatusLabel(JobApplicationStatus s) => RecruitmentLabels.ApplicationStatus(s);
+
+    private static string AppStatusClass(JobApplicationStatus s) => s switch
+    {
+        JobApplicationStatus.Screening  => "hf-badge hf-badge-primary",
+        JobApplicationStatus.Interview  => "hf-badge hf-badge-warning",
+        JobApplicationStatus.Assessment => "hf-badge hf-badge-warning",
+        JobApplicationStatus.Offer      => "hf-badge hf-badge-purple",
+        JobApplicationStatus.Hired      => "hf-badge hf-badge-success",
+        JobApplicationStatus.Rejected   => "hf-badge hf-badge-danger",
+        _                               => "hf-badge hf-badge-neutral"
+    };
+
+    private static string IntTypeLabel(InterviewType t) => RecruitmentLabels.InterviewType(t);
+
+    private static string IntStatusLabel(InterviewStatus s) => RecruitmentLabels.InterviewStatus(s);
+
+    private static string IntStatusClass(InterviewStatus s) => s switch
+    {
+        InterviewStatus.Completed => "hf-badge hf-badge-success",
+        InterviewStatus.Cancelled => "hf-badge hf-badge-danger",
+        InterviewStatus.NoShow    => "hf-badge hf-badge-warning",
+        _                         => "hf-badge hf-badge-neutral"
+    };
+
+    private sealed class CandidateForm
+    {
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? LinkedInUrl { get; set; }
+        public CandidateSource Source { get; set; } = CandidateSource.Direct;
+        public string ReferredByEmployeeId { get; set; } = "";
+        public string? Notes { get; set; }
+    }
+
+    private sealed class InterviewForm
+    {
+        public InterviewType Type { get; set; } = InterviewType.Phone;
+        public DateOnly? ScheduledDate { get; set; }
+        public string InterviewerEmployeeId { get; set; } = "";
+        public InterviewStatus Status { get; set; } = InterviewStatus.Scheduled;
+        public int? Rating { get; set; }
+        public string? Feedback { get; set; }
+    }
+}
