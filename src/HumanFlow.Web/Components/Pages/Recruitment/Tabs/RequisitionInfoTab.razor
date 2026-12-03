@@ -1,0 +1,280 @@
+@* Pestaña Información: datos de la requisición, con edición. *@
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+}
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Datos de la requisición</h2>
+        @if (!_editingInfo)
+        {
+            @if (Can(Permissions.RecruitmentManage))
+            {
+                <button class="btn-hf-secondary" @onclick="BeginEdit">Editar</button>
+            }
+        }
+    </div>
+    <div class="hf-section-body">
+        @if (_editingInfo)
+        {
+            @if (!string.IsNullOrEmpty(_infoError))
+            {
+                <div class="hf-alert-error" style="margin-bottom:1rem">@_infoError</div>
+            }
+            <div class="hf-form-grid">
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Título <span style="color:var(--color-destructive)">*</span></label>
+                    <input class="form-control form-control-sm" @bind="_ef.Title" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Puesto</label>
+                    <select class="form-select form-select-sm" @bind="_ef.JobPositionId">
+                        <option value="">— Sin asignar —</option>
+                        @foreach (var p in JobPositions)
+                        {
+                            <option value="@p.Id">@p.Title</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Área</label>
+                    <select class="form-select form-select-sm" @bind="_ef.OrganizationUnitId">
+                        <option value="">— Sin asignar —</option>
+                        @foreach (var u in OrgUnits)
+                        {
+                            <option value="@u.Id">@u.Name</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Solicitante</label>
+                    <select class="form-select form-select-sm" @bind="_ef.RequestedByEmployeeId">
+                        <option value="">— Sin asignar —</option>
+                        @foreach (var e in Employees)
+                        {
+                            <option value="@e.Id">@e.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Prioridad</label>
+                    <InputSelect TValue="RequisitionPriority" @bind-Value="_ef.Priority" class="form-select form-select-sm">
+                        <option value="@RequisitionPriority.Low">Baja</option>
+                        <option value="@RequisitionPriority.Normal">Normal</option>
+                        <option value="@RequisitionPriority.High">Alta</option>
+                        <option value="@RequisitionPriority.Urgent">Urgente</option>
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Estado</label>
+                    <InputSelect TValue="RequisitionStatus" @bind-Value="_ef.Status" class="form-select form-select-sm">
+                        <option value="@RequisitionStatus.Draft">Borrador</option>
+                        <option value="@RequisitionStatus.Open">Abierta</option>
+                        <option value="@RequisitionStatus.InProgress">En proceso</option>
+                        <option value="@RequisitionStatus.OnHold">En pausa</option>
+                        <option value="@RequisitionStatus.Filled">Cubierta</option>
+                        <option value="@RequisitionStatus.Cancelled">Cancelada</option>
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Vacantes</label>
+                    <input class="form-control form-control-sm" type="number" min="1" @bind="_ef.VacanciesCount" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Fecha apertura</label>
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_ef.OpenDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Cierre esperado</label>
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_ef.TargetFillDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Salario mín.</label>
+                    <input class="form-control form-control-sm" type="number" step="1000" @bind="_ef.SalaryMin" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Salario máx.</label>
+                    <input class="form-control form-control-sm" type="number" step="1000" @bind="_ef.SalaryMax" />
+                </div>
+                <div style="display:flex;align-items:center;gap:.5rem;padding-top:1.25rem">
+                    <input class="form-check-input" type="checkbox" id="efRemote" @bind="_ef.IsRemote" />
+                    <label class="hf-field-label" for="efRemote" style="margin:0">Posición remota</label>
+                </div>
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Descripción</label>
+                    <textarea class="form-control form-control-sm" rows="3" @bind="_ef.Description"></textarea>
+                </div>
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Requisitos</label>
+                    <textarea class="form-control form-control-sm" rows="3" @bind="_ef.Requirements"></textarea>
+                </div>
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Notas internas</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_ef.Notes"></textarea>
+                </div>
+            </div>
+            <div class="hf-form-actions">
+                <button class="btn btn-primary btn-sm" @onclick="SaveInfo">Guardar cambios</button>
+                <button class="btn-hf-secondary" @onclick="() => { _editingInfo = false; _infoError = null; }">Cancelar</button>
+            </div>
+        }
+        else
+        {
+            <div class="hf-field-grid">
+                <div class="hf-field">
+                    <span class="hf-field-label">Puesto</span>
+                    <span class="hf-field-value">@GetPositionTitle(Requisition.JobPositionId)</span>
+                </div>
+                <div class="hf-field">
+                    <span class="hf-field-label">Área</span>
+                    <span class="hf-field-value">@GetUnitName(Requisition.OrganizationUnitId)</span>
+                </div>
+                <div class="hf-field">
+                    <span class="hf-field-label">Solicitante</span>
+                    <span class="hf-field-value">@GetEmployeeName(Requisition.RequestedByEmployeeId)</span>
+                </div>
+                <div class="hf-field">
+                    <span class="hf-field-label">Vacantes</span>
+                    <span class="hf-field-value">@Requisition.VacanciesCount</span>
+                </div>
+                <div class="hf-field">
+                    <span class="hf-field-label">Apertura</span>
+                    <span class="hf-field-value">@(Requisition.OpenDate?.ToString("dd/MM/yyyy") ?? "—")</span>
+                </div>
+                <div class="hf-field">
+                    <span class="hf-field-label">Cierre esperado</span>
+                    <span class="hf-field-value">@(Requisition.TargetFillDate?.ToString("dd/MM/yyyy") ?? "—")</span>
+                </div>
+                @if (Requisition.SalaryMin.HasValue || Requisition.SalaryMax.HasValue)
+                {
+                    <div class="hf-field">
+                        <span class="hf-field-label">Rango salarial</span>
+                        <span class="hf-field-value">
+                            @(Requisition.SalaryMin.HasValue ? $"${Requisition.SalaryMin.Value:N0}" : "—")
+                            @if (Requisition.SalaryMax.HasValue)
+                            {
+                                <span>– $@Requisition.SalaryMax.Value.ToString("N0")</span>
+                            }
+                        </span>
+                    </div>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(Requisition.Description))
+            {
+                <div class="hf-field" style="margin-top:1rem">
+                    <span class="hf-field-label">Descripción</span>
+                    <span class="hf-field-value" style="white-space:pre-wrap">@Requisition.Description</span>
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(Requisition.Requirements))
+            {
+                <div class="hf-field" style="margin-top:.75rem">
+                    <span class="hf-field-label">Requisitos</span>
+                    <span class="hf-field-value" style="white-space:pre-wrap">@Requisition.Requirements</span>
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(Requisition.Notes))
+            {
+                <div class="hf-field" style="margin-top:.75rem">
+                    <span class="hf-field-label">Notas</span>
+                    <span class="hf-field-value" style="white-space:pre-wrap">@Requisition.Notes</span>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<JobPosition> JobPositions { get; set; } = [];
+    [Parameter] public List<OrganizationUnit> OrgUnits { get; set; } = [];
+
+    private bool _editingInfo;
+    private string? _infoError;
+    private ReqEditForm _ef = new();
+
+    private void BeginEdit()
+    {
+        _ef = new ReqEditForm
+        {
+            Title = Requisition.Title,
+            JobPositionId = Requisition.JobPositionId?.ToString() ?? "",
+            OrganizationUnitId = Requisition.OrganizationUnitId?.ToString() ?? "",
+            RequestedByEmployeeId = Requisition.RequestedByEmployeeId?.ToString() ?? "",
+            Status = Requisition.Status,
+            Priority = Requisition.Priority,
+            VacanciesCount = Requisition.VacanciesCount,
+            OpenDate = Requisition.OpenDate,
+            TargetFillDate = Requisition.TargetFillDate,
+            SalaryMin = Requisition.SalaryMin,
+            SalaryMax = Requisition.SalaryMax,
+            IsRemote = Requisition.IsRemote,
+            Description = Requisition.Description,
+            Requirements = Requisition.Requirements,
+            Notes = Requisition.Notes
+        };
+        _editingInfo = true;
+        _infoError = null;
+    }
+
+    private async Task SaveInfo()
+    {
+        if (!await Authorize(Permissions.RecruitmentManage)) return;
+        _infoError = null;
+        if (string.IsNullOrWhiteSpace(_ef.Title))
+        {
+            _infoError = "El título es obligatorio.";
+            return;
+        }
+
+        var tracked = await DbContext.JobRequisitions.FindAsync(Requisition.Id);
+        if (tracked is null) return;
+
+        tracked.Title = _ef.Title.Trim();
+        tracked.JobPositionId = ToGuid(_ef.JobPositionId);
+        tracked.OrganizationUnitId = ToGuid(_ef.OrganizationUnitId);
+        tracked.RequestedByEmployeeId = ToGuid(_ef.RequestedByEmployeeId);
+        tracked.Status = _ef.Status;
+        tracked.Priority = _ef.Priority;
+        tracked.VacanciesCount = _ef.VacanciesCount;
+        tracked.OpenDate = _ef.OpenDate;
+        tracked.TargetFillDate = _ef.TargetFillDate;
+        tracked.SalaryMin = _ef.SalaryMin;
+        tracked.SalaryMax = _ef.SalaryMax;
+        tracked.IsRemote = _ef.IsRemote;
+        tracked.Description = _ef.Description;
+        tracked.Requirements = _ef.Requirements;
+        tracked.Notes = _ef.Notes;
+        tracked.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await DbContext.SaveChangesAsync();
+        _editingInfo = false;
+        await ReloadAsync();
+    }
+
+    private string GetPositionTitle(Guid? id) =>
+        id is null ? "—" : (JobPositions.FirstOrDefault(p => p.Id == id)?.Title ?? "—");
+
+    private string GetUnitName(Guid? id) =>
+        id is null ? "—" : (OrgUnits.FirstOrDefault(u => u.Id == id)?.Name ?? "—");
+
+    private sealed class ReqEditForm
+    {
+        public string Title { get; set; } = "";
+        public string JobPositionId { get; set; } = "";
+        public string OrganizationUnitId { get; set; } = "";
+        public string RequestedByEmployeeId { get; set; } = "";
+        public RequisitionStatus Status { get; set; } = RequisitionStatus.Open;
+        public RequisitionPriority Priority { get; set; } = RequisitionPriority.Normal;
+        public int VacanciesCount { get; set; } = 1;
+        public DateOnly? OpenDate { get; set; }
+        public DateOnly? TargetFillDate { get; set; }
+        public decimal? SalaryMin { get; set; }
+        public decimal? SalaryMax { get; set; }
+        public bool IsRemote { get; set; }
+        public string? Description { get; set; }
+        public string? Requirements { get; set; }
+        public string? Notes { get; set; }
+    }
+}
