@@ -72,4 +72,25 @@ public static class EmployeeLabels
         ReviewStatus.Acknowledged => "Reconocida",
         _                         => s.ToString()
     };
+
+    public static string MaritalStatusName(MaritalStatus? s) => s switch
+    {
+        MaritalStatus.Single              => "Soltero/a",
+        MaritalStatus.Married             => "Casado/a",
+        MaritalStatus.Divorced            => "Divorciado/a",
+        MaritalStatus.Widowed             => "Viudo/a",
+        MaritalStatus.DomesticPartnership => "Unión convivencial",
+        _                                 => "—"
+    };
+
+    public static string PositionReason(PositionChangeReason r) => r switch
+    {
+        PositionChangeReason.Hire        => "Ingreso",
+        PositionChangeReason.Promotion   => "Promoción",
+        PositionChangeReason.Transfer    => "Traslado",
+        PositionChangeReason.Demotion    => "Reclasificación",
+        PositionChangeReason.Restructure => "Restructuración",
+        PositionChangeReason.Return      => "Reincorporación",
+        _                                => r.ToString()
+    };
 }

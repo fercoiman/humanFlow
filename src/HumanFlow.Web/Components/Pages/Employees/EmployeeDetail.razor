@@ -473,187 +473,7 @@ else
     <!-- ══ TAB: DATOS PERSONALES ═══════════════════════════ -->
     @if (Tab == "personal")
     {
-        <div class="hf-section">
-            <div class="hf-section-header">
-                <h2 class="hf-section-title">Datos personales</h2>
-                @if (!_editingPersonal)
-                {
-                    @if (Can(Permissions.EmployeesManage))
-                    {
-                        <button class="btn-hf-secondary" @onclick="StartEditPersonal">Editar</button>
-                    }
-                }
-            </div>
-
-            @if (!_editingPersonal)
-            {
-                <div class="hf-field-grid">
-                    <div class="hf-section-divider">Contacto corporativo</div>
-                    <FieldView Label="Email corporativo" Value="@_employee.Email" />
-                    <FieldView Label="Email personal" Value="@_employee.PersonalEmail" />
-                    <FieldView Label="Teléfono" Value="@_employee.Phone" />
-
-                    <div class="hf-section-divider">Identificación</div>
-                    <FieldView Label="DNI" Value="@_employee.NationalId" />
-                    <FieldView Label="CUIL / CUIT" Value="@_employee.TaxId" />
-                    <FieldView Label="Fecha de nacimiento" Value="@_employee.BirthDate?.ToString("dd/MM/yyyy")" />
-                    <FieldView Label="Estado civil" Value="@MaritalStatusLabel(_employee.MaritalStatus)" />
-                    <FieldView Label="Nacionalidad" Value="@_employee.Nationality" />
-                    <FieldView Label="Cargas de familia" Value="@(_employee.HasFamilyDependents ? "Sí" : "No")" />
-
-                    <div class="hf-section-divider">Lugar de nacimiento</div>
-                    <FieldView Label="País" Value="@GetCountryName(_employee.BirthCountryId)" />
-                    <FieldView Label="Provincia / Estado" Value="@GetStateName(_employee.BirthCityId)" />
-                    <FieldView Label="Ciudad" Value="@GetCityName(_employee.BirthCityId)" />
-                    <FieldView Label="Localidad" Value="@GetLocalityName(_employee.BirthLocalityId)" />
-
-                    <div class="hf-section-divider">Domicilio</div>
-                    <FieldView Label="Calle" Value="@_employee.AddressStreet" />
-                    <FieldView Label="País" Value="@GetCountryName(_employee.CountryId)" />
-                    <FieldView Label="Provincia / Estado" Value="@GetStateName(_employee.CityId)" />
-                    <FieldView Label="Ciudad" Value="@GetCityName(_employee.CityId)" />
-                    <FieldView Label="Localidad" Value="@GetLocalityName(_employee.LocalityId)" />
-                    <FieldView Label="Código postal" Value="@GetPostalCode(_employee.LocalityId)" />
-                </div>
-            }
-            else
-            {
-                <div class="hf-add-form" style="margin:1.25rem">
-                    <p class="hf-add-form-title">Editar datos personales</p>
-                    <div class="hf-form-grid">
-                        <div class="hf-section-divider">Contacto</div>
-                        <div>
-                            <label class="hf-field-label form-label">Email corporativo</label>
-                            <input class="form-control form-control-sm" type="email" @bind="_pe.Email" placeholder="nombre@empresa.com" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Email personal</label>
-                            <input class="form-control form-control-sm" type="email" @bind="_pe.PersonalEmail" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Teléfono</label>
-                            <input class="form-control form-control-sm" type="tel" @bind="_pe.Phone" placeholder="+54 11 0000-0000" />
-                        </div>
-
-                        <div class="hf-section-divider">Identificación</div>
-                        <div>
-                            <label class="hf-field-label form-label">DNI</label>
-                            <input class="form-control form-control-sm" @bind="_pe.NationalId" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">CUIL / CUIT</label>
-                            <input class="form-control form-control-sm" @bind="_pe.TaxId" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Fecha de nacimiento</label>
-                            <HfInputDate TValue="DateOnly?" @bind-Value="_pe.BirthDate" class="form-control form-control-sm" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Estado civil</label>
-                            <InputSelect TValue="MaritalStatus?" @bind-Value="_pe.MaritalStatus" class="form-select form-select-sm">
-                                <option value="">— Sin datos —</option>
-                                @foreach (var ms in Enum.GetValues<MaritalStatus>().Where(m => m != MaritalStatus.Unknown))
-                                {
-                                    <option value="@ms">@MaritalStatusLabel(ms)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Nacionalidad</label>
-                            <input class="form-control form-control-sm" @bind="_pe.Nationality" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Cargas de familia</label>
-                            <div class="form-check">
-                                <input type="checkbox" class="form-check-input" id="pe-dependents" @bind="_pe.HasFamilyDependents" />
-                                <label class="form-check-label" for="pe-dependents">Tiene cargas de familia</label>
-                            </div>
-                        </div>
-
-                        <div class="hf-section-divider">Lugar de nacimiento</div>
-                        <div>
-                            <label class="hf-field-label form-label">País de nacimiento</label>
-                            <select class="form-select form-select-sm" @bind="_pe.BirthCountryId" @bind:after="ResetBirthCity">
-                                <option value="">— Sin datos —</option>
-                                @foreach (var c in _countries)
-                                {
-                                    <option value="@c.Id">@c.Name</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Ciudad de nacimiento</label>
-                            <select class="form-select form-select-sm" @bind="_pe.BirthCityId" @bind:after="ResetBirthLocality"
-                                    disabled="@(!Guid.TryParse(_pe.BirthCountryId, out _))">
-                                <option value="">— Seleccione ciudad —</option>
-                                @foreach (var c in BirthCitiesFiltered)
-                                {
-                                    <option value="@c.Id">@c.Name @(string.IsNullOrEmpty(c.StateName) ? "" : $"({c.StateName})")</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Localidad de nacimiento</label>
-                            <select class="form-select form-select-sm" @bind="_pe.BirthLocalityId"
-                                    disabled="@(!Guid.TryParse(_pe.BirthCityId, out _))">
-                                <option value="">— Seleccione localidad —</option>
-                                @foreach (var l in BirthLocalitiesFiltered)
-                                {
-                                    <option value="@l.Id">@l.Name</option>
-                                }
-                            </select>
-                        </div>
-
-                        <div class="hf-section-divider">Domicilio</div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Calle / Dirección</label>
-                            <input class="form-control form-control-sm" @bind="_pe.AddressStreet" @bind:event="oninput" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">País</label>
-                            <select class="form-select form-select-sm" @bind="_pe.AddressCountryId" @bind:after="ResetAddressCity">
-                                <option value="">— Sin datos —</option>
-                                @foreach (var c in _countries)
-                                {
-                                    <option value="@c.Id">@c.Name</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Ciudad</label>
-                            <select class="form-select form-select-sm" @bind="_pe.AddressCityId" @bind:after="ResetAddressLocality"
-                                    disabled="@(!Guid.TryParse(_pe.AddressCountryId, out _))">
-                                <option value="">— Seleccione ciudad —</option>
-                                @foreach (var c in AddressCitiesFiltered)
-                                {
-                                    <option value="@c.Id">@c.Name @(string.IsNullOrEmpty(c.StateName) ? "" : $"({c.StateName})")</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Localidad</label>
-                            <select class="form-select form-select-sm" @bind="_pe.AddressLocalityId"
-                                    disabled="@(!Guid.TryParse(_pe.AddressCityId, out _))">
-                                <option value="">— Seleccione localidad —</option>
-                                @foreach (var l in AddressLocalitiesFiltered)
-                                {
-                                    <option value="@l.Id">@l.Name @(string.IsNullOrEmpty(l.PostalCode) ? "" : $"({l.PostalCode})")</option>
-                                }
-                            </select>
-                        </div>
-
-                        @if (!string.IsNullOrEmpty(_personalError))
-                        {
-                            <div class="hf-alert-error">@_personalError</div>
-                        }
-                    </div>
-                    <div class="hf-form-actions">
-                        <button class="btn btn-primary btn-sm" @onclick="SavePersonal">Guardar cambios</button>
-                        <button class="btn-hf-secondary" @onclick="() => _editingPersonal = false">Cancelar</button>
-                    </div>
-                </div>
-            }
-        </div>
+        <EmployeePersonalTab Employee="_employee" Access="_access" Countries="_countries" Cities="_cities" Localities="_localities" JobPositionTitle="_currentPositionLabel" UnitName="_currentUnitLabel" OnChanged="LoadAll" />
     }
 
     <!-- ══ TAB: HISTORIAL DE PUESTOS ══════════════════════ -->
@@ -665,125 +485,7 @@ else
                                       Calendar="_calendar" CanManage="Can(Permissions.EmployeesManage)" OnChanged="LoadAll" />
         }
 
-        <div class="hf-section">
-            <div class="hf-section-header">
-                <h2 class="hf-section-title">Historial de puestos</h2>
-                @if (!_showPosForm)
-                {
-                    @if (Can(Permissions.EmployeesManage))
-                    {
-                        <button class="btn btn-primary btn-sm" @onclick="() => _showPosForm = true">+ Registrar movimiento</button>
-                    }
-                }
-            </div>
-
-            @if (_positions.Count == 0 && !_showPosForm)
-            {
-                <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
-                    Sin historial de puestos registrado.
-                </div>
-            }
-            else
-            {
-                @foreach (var pos in _positions.OrderByDescending(p => p.StartDate))
-                {
-                    var isCurrent = pos.EndDate is null;
-                    <div class="hf-timeline-item">
-                        <div class="hf-timeline-marker">
-                            <div class="hf-timeline-dot @(isCurrent ? "current" : "")"></div>
-                        </div>
-                        <div class="hf-timeline-body">
-                            <div class="hf-timeline-title">
-                                @GetPositionTitle(pos.JobPositionId)
-                                @if (isCurrent) { <span class="hf-badge hf-badge-success" style="margin-left:.5rem;font-size:.625rem">Actual</span> }
-                            </div>
-                            <div class="hf-timeline-sub">
-                                @GetUnitName(pos.OrganizationUnitId)
-                                @if (pos.ManagerEmployeeId.HasValue)
-                                {
-                                    <span> · Jefe: @GetEmployeeName(pos.ManagerEmployeeId)</span>
-                                }
-                            </div>
-                            <div class="hf-timeline-dates">
-                                @pos.StartDate.ToString("dd/MM/yyyy") —
-                                @(pos.EndDate.HasValue ? pos.EndDate.Value.ToString("dd/MM/yyyy") : "Presente")
-                                · <span class="hf-badge hf-badge-neutral" style="font-size:.625rem">@ReasonLabel(pos.Reason)</span>
-                            </div>
-                            @if (!string.IsNullOrEmpty(pos.Notes))
-                            {
-                                <div style="font-size:.8125rem;color:var(--color-foreground-muted);margin-top:.25rem;font-style:italic">
-                                    @pos.Notes
-                                </div>
-                            }
-                        </div>
-                    </div>
-                }
-            }
-
-            @if (_showPosForm)
-            {
-                <div class="hf-add-form">
-                    <p class="hf-add-form-title">Registrar movimiento de puesto</p>
-                    <div class="hf-form-grid">
-                        <div>
-                            <label class="hf-field-label form-label">Puesto</label>
-                            <select class="form-select form-select-sm" @bind="_pf.JobPositionId">
-                                <option value="">— Sin puesto —</option>
-                                @foreach (var jp in _jobPositions)
-                                {
-                                    <option value="@jp.Id">@jp.Title</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Área</label>
-                            <select class="form-select form-select-sm" @bind="_pf.OrganizationUnitId">
-                                <option value="">— Sin área —</option>
-                                @foreach (var ou in _orgUnits)
-                                {
-                                    <option value="@ou.Id">@ou.Name</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Jefe directo</label>
-                            <select class="form-select form-select-sm" @bind="_pf.ManagerEmployeeId">
-                                <option value="">— Sin jefe —</option>
-                                @foreach (var emp in _allEmployees.Where(e => e.Id != _employee.Id))
-                                {
-                                    <option value="@emp.Id">@emp.FullName</option>
-                                }
-                            </select>
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Fecha de inicio <span style="color:var(--color-destructive)">*</span></label>
-                            <HfInputDate TValue="DateOnly" @bind-Value="_pf.StartDate" class="form-control form-control-sm" />
-                        </div>
-                        <div>
-                            <label class="hf-field-label form-label">Motivo</label>
-                            <InputSelect TValue="PositionChangeReason" @bind-Value="_pf.Reason" class="form-select form-select-sm">
-                                @foreach (var r in Enum.GetValues<PositionChangeReason>())
-                                {
-                                    <option value="@r">@ReasonLabel(r)</option>
-                                }
-                            </InputSelect>
-                        </div>
-                        <div class="hf-form-grid-full">
-                            <label class="hf-field-label form-label">Notas</label>
-                            <textarea class="form-control form-control-sm" rows="2" @bind="_pf.Notes"></textarea>
-                        </div>
-                        @if (!string.IsNullOrEmpty(_posError))
-                        {
-                            <div class="hf-alert-error">@_posError</div>
-                        }
-                    </div>
-                    <div class="hf-form-actions">
-                        <button class="btn btn-primary btn-sm" @onclick="SavePosition">Guardar movimiento</button>
-                        <button class="btn-hf-secondary" @onclick="() => { _showPosForm = false; _posError = null; }">Cancelar</button>
-                    </div>
-                </div>
-            }
-        </div>
+        <EmployeePositionsTab Employee="_employee" Access="_access" Positions="_positions" JobPositions="_jobPositions" OrgUnits="_orgUnits" Employees="_allEmployees" OnChanged="LoadAll" />
     }
 
     <!-- ══ TAB: CONTACTOS ══════════════════════════════════ -->
@@ -1083,16 +785,6 @@ else
     private string _currentPositionLabel = "";
     private string _currentUnitLabel = "";
 
-    // ── Edit: personal data ──────────────────────────────
-    private bool _editingPersonal;
-    private string? _personalError;
-    private PersonalEdit _pe = new();
-
-    // ── Form: position move ──────────────────────────────
-    private bool _showPosForm;
-    private string? _posError;
-    private PositionForm _pf = new();
-
     // ── Form: termination ────────────────────────────────
     private string? _terminationError;
     private TerminationForm _tf = new();
@@ -1244,168 +936,14 @@ else
     private void SetTab(string tab)
     {
         Tab = tab;
-        _showPosForm = false;
-        _editingPersonal = false;
-        _personalError = _posError = _terminationError = null;
+        _terminationError = null;
     }
 
     // ── Compensaciones ────────────────────────────────────
 
     // ── Personal data edit ────────────────────────────────
-    private void StartEditPersonal()
-    {
-        _pe = new PersonalEdit
-        {
-            Email           = _employee!.Email,
-            PersonalEmail   = _employee.PersonalEmail,
-            Phone           = _employee.Phone,
-            NationalId      = _employee.NationalId,
-            TaxId           = _employee.TaxId,
-            BirthDate       = _employee.BirthDate,
-            MaritalStatus   = _employee.MaritalStatus,
-            Nationality     = _employee.Nationality,
-            HasFamilyDependents = _employee.HasFamilyDependents,
-            BirthCountryId  = _employee.BirthCountryId?.ToString()  ?? "",
-            BirthCityId     = _employee.BirthCityId?.ToString()     ?? "",
-            BirthLocalityId = _employee.BirthLocalityId?.ToString() ?? "",
-            AddressStreet    = _employee.AddressStreet,
-            AddressCountryId = _employee.CountryId?.ToString()   ?? "",
-            AddressCityId    = _employee.CityId?.ToString()      ?? "",
-            AddressLocalityId= _employee.LocalityId?.ToString()  ?? ""
-        };
-        _editingPersonal = true;
-        _personalError = null;
-    }
-
-    private async Task SavePersonal()
-    {
-        if (!await Authorize(Permissions.EmployeesManage)) return;
-        var emp = await DbContext.Employees.FindAsync(_employee!.Id);
-        if (emp is null) return;
-
-        // Contacto: emails normalizados (también se usan para sugerir postulaciones por email)
-        var email = NormalizeEmail(_pe.Email);
-        var personalEmail = NormalizeEmail(_pe.PersonalEmail);
-        if (InvalidEmail(email) || InvalidEmail(personalEmail))
-        {
-            _personalError = "Revise el formato de los emails (ejemplo: nombre@empresa.com).";
-            return;
-        }
-        if (email is not null && await DbContext.Employees.AnyAsync(e => e.Id != emp.Id && e.TenantId == emp.TenantId && !e.IsDeleted && e.Email == email))
-        {
-            _personalError = "Ya existe otro legajo con ese email corporativo.";
-            return;
-        }
-        emp.Email           = email;
-        emp.PersonalEmail   = personalEmail;
-        emp.Phone           = string.IsNullOrWhiteSpace(_pe.Phone) ? null : _pe.Phone.Trim();
-        emp.NationalId      = _pe.NationalId;
-        emp.TaxId           = _pe.TaxId;
-        emp.BirthDate       = _pe.BirthDate;
-        emp.MaritalStatus   = _pe.MaritalStatus;
-        emp.Nationality     = _pe.Nationality;
-        emp.HasFamilyDependents = _pe.HasFamilyDependents;
-        emp.BirthCountryId  = Guid.TryParse(_pe.BirthCountryId,  out var bc)  ? bc  : null;
-        emp.BirthCityId     = Guid.TryParse(_pe.BirthCityId,     out var bci) ? bci : null;
-        emp.BirthLocalityId = Guid.TryParse(_pe.BirthLocalityId, out var bl)  ? bl  : null;
-        emp.AddressStreet   = _pe.AddressStreet;
-        emp.CountryId       = Guid.TryParse(_pe.AddressCountryId,  out var ac)  ? ac  : null;
-        emp.CityId          = Guid.TryParse(_pe.AddressCityId,     out var aci) ? aci : null;
-        emp.LocalityId      = Guid.TryParse(_pe.AddressLocalityId, out var al)  ? al  : null;
-        emp.UpdatedAt       = DateTimeOffset.UtcNow;
-
-        await DbContext.SaveChangesAsync();
-        _editingPersonal = false;
-        await LoadAll();
-    }
-
-    private static string? NormalizeEmail(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
-
-    private static bool InvalidEmail(string? value)
-        => value is not null && !System.Net.Mail.MailAddress.TryCreate(value, out _);
-
-    private void ResetBirthCity()      { _pe.BirthCityId = "";     _pe.BirthLocalityId = ""; }
-    private void ResetBirthLocality()  { _pe.BirthLocalityId = ""; }
-    private void ResetAddressCity()    { _pe.AddressCityId = "";    _pe.AddressLocalityId = ""; }
-    private void ResetAddressLocality(){ _pe.AddressLocalityId = ""; }
-
-    private IEnumerable<City> BirthCitiesFiltered
-        => Guid.TryParse(_pe.BirthCountryId, out var bcId)
-            ? _cities.Where(c => c.CountryId == bcId)
-            : [];
-
-    private IEnumerable<Locality> BirthLocalitiesFiltered
-        => Guid.TryParse(_pe.BirthCityId, out var bciId)
-            ? _localities.Where(l => l.CityId == bciId)
-            : [];
-
-    private IEnumerable<City> AddressCitiesFiltered
-        => Guid.TryParse(_pe.AddressCountryId, out var acId)
-            ? _cities.Where(c => c.CountryId == acId)
-            : [];
-
-    private IEnumerable<Locality> AddressLocalitiesFiltered
-        => Guid.TryParse(_pe.AddressCityId, out var aciId)
-            ? _localities.Where(l => l.CityId == aciId)
-            : [];
-
-    private string? GetCountryName(Guid? id)  => id.HasValue ? _countries.FirstOrDefault(c => c.Id == id)?.Name     : null;
-    private string? GetCityName(Guid? id)     => id.HasValue ? _cities.FirstOrDefault(c => c.Id == id)?.Name        : null;
-    private string? GetStateName(Guid? id)    => id.HasValue ? _cities.FirstOrDefault(c => c.Id == id)?.StateName   : null;
-    private string? GetLocalityName(Guid? id) => id.HasValue ? _localities.FirstOrDefault(l => l.Id == id)?.Name    : null;
-    private string? GetPostalCode(Guid? id)   => id.HasValue ? _localities.FirstOrDefault(l => l.Id == id)?.PostalCode : null;
 
     // ── Position move ─────────────────────────────────────
-    private async Task SavePosition()
-    {
-        if (!await Authorize(Permissions.EmployeesManage)) return;
-        _posError = null;
-        if (_pf.StartDate == default)
-        {
-            _posError = "La fecha de inicio es obligatoria.";
-            return;
-        }
-
-        var currentOpen = _positions.FirstOrDefault(p => p.EndDate is null);
-        if (currentOpen is not null)
-        {
-            var tracked = await DbContext.PositionHistories.FindAsync(currentOpen.Id);
-            if (tracked is not null)
-            {
-                tracked.EndDate = _pf.StartDate.AddDays(-1);
-                tracked.UpdatedAt = DateTimeOffset.UtcNow;
-            }
-        }
-
-        var ph = new PositionHistory
-        {
-            TenantId = _employee!.TenantId,
-            EmployeeId = _employee.Id,
-            JobPositionId = ToGuid(_pf.JobPositionId),
-            OrganizationUnitId = ToGuid(_pf.OrganizationUnitId),
-            ManagerEmployeeId = ToGuid(_pf.ManagerEmployeeId),
-            StartDate = _pf.StartDate,
-            EndDate = null,
-            Reason = _pf.Reason,
-            Notes = _pf.Notes
-        };
-        DbContext.PositionHistories.Add(ph);
-
-        var emp = await DbContext.Employees.FindAsync(_employee.Id);
-        if (emp is not null)
-        {
-            emp.JobPositionId = ph.JobPositionId;
-            emp.OrganizationUnitId = ph.OrganizationUnitId;
-            emp.ManagerEmployeeId = ph.ManagerEmployeeId;
-            emp.UpdatedAt = DateTimeOffset.UtcNow;
-        }
-
-        await DbContext.SaveChangesAsync();
-        _showPosForm = false;
-        _pf = new PositionForm();
-        await LoadAll();
-    }
 
     // ── Contact ───────────────────────────────────────────
 
@@ -1543,7 +1081,7 @@ else
         if (_employee!.HireDate is DateOnly hire)
             entries.Add(new TimelineEntry(hire, TimelineKind.Hire, "Ingreso a la empresa", null));
         entries.AddRange(_positions.Select(p => new TimelineEntry(p.StartDate, TimelineKind.Position,
-            $"{ReasonLabel(p.Reason)}: {PositionText(p)}", p.Notes)));
+            $"{EmployeeLabels.PositionReason(p.Reason)}: {PositionText(p)}", p.Notes)));
         entries.AddRange(_reviews.Select(r => new TimelineEntry(r.ReviewDate, TimelineKind.Review,
             $"Evaluación de desempeño {r.PeriodYear}", EmployeeLabels.Rating(r.OverallRating))));
         entries.AddRange(events.Select(e => new TimelineEntry(
@@ -2172,17 +1710,6 @@ else
     // ── Performance review ────────────────────────────────
 
     // ── Lookup helpers ────────────────────────────────────
-    private string GetPositionTitle(Guid? id) =>
-        id.HasValue ? _jobPositions.FirstOrDefault(j => j.Id == id)?.Title ?? "—" : "—";
-
-    private string GetUnitName(Guid? id) =>
-        id.HasValue ? _orgUnits.FirstOrDefault(u => u.Id == id)?.Name ?? "—" : "—";
-
-    private string GetEmployeeName(Guid? id) =>
-        id.HasValue ? _allEmployees.FirstOrDefault(e => e.Id == id)?.FullName ?? "—" : "—";
-
-    private static Guid? ToGuid(string? s) =>
-        Guid.TryParse(s, out var g) ? g : null;
 
     // ── Label helpers ─────────────────────────────────────
     private static string StatusClass(EmployeeStatus s) => s switch
@@ -2204,27 +1731,6 @@ else
         _                         => s.ToString()
     };
 
-    private static string MaritalStatusLabel(MaritalStatus? s) => s switch
-    {
-        MaritalStatus.Single              => "Soltero/a",
-        MaritalStatus.Married             => "Casado/a",
-        MaritalStatus.Divorced            => "Divorciado/a",
-        MaritalStatus.Widowed             => "Viudo/a",
-        MaritalStatus.DomesticPartnership => "Unión convivencial",
-        _                                 => "—"
-    };
-
-    private static string ReasonLabel(PositionChangeReason r) => r switch
-    {
-        PositionChangeReason.Hire        => "Ingreso",
-        PositionChangeReason.Promotion   => "Promoción",
-        PositionChangeReason.Transfer    => "Traslado",
-        PositionChangeReason.Demotion    => "Reclasificación",
-        PositionChangeReason.Restructure => "Restructuración",
-        PositionChangeReason.Return      => "Reincorporación",
-        _                                => r.ToString()
-    };
-
     private static string ExitTypeLabel(ExitType e) => e switch
     {
         ExitType.Voluntary      => "Renuncia voluntaria",
@@ -2238,37 +1744,6 @@ else
     };
 
     // ── Inner form models ─────────────────────────────────
-    private sealed class PersonalEdit
-    {
-        public string? Email { get; set; }
-        public string? PersonalEmail { get; set; }
-        public string? Phone { get; set; }
-        public string? NationalId { get; set; }
-        public string? TaxId { get; set; }
-        public DateOnly? BirthDate { get; set; }
-        public MaritalStatus? MaritalStatus { get; set; }
-        public string? Nationality { get; set; }
-        public bool HasFamilyDependents { get; set; }
-        // Lugar de nacimiento
-        public string BirthCountryId  { get; set; } = "";
-        public string BirthCityId     { get; set; } = "";
-        public string BirthLocalityId { get; set; } = "";
-        // Domicilio
-        public string? AddressStreet     { get; set; }
-        public string  AddressCountryId  { get; set; } = "";
-        public string  AddressCityId     { get; set; } = "";
-        public string  AddressLocalityId { get; set; } = "";
-    }
-
-    private sealed class PositionForm
-    {
-        public string JobPositionId { get; set; } = "";
-        public string OrganizationUnitId { get; set; } = "";
-        public string ManagerEmployeeId { get; set; } = "";
-        public DateOnly StartDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
-        public PositionChangeReason Reason { get; set; } = PositionChangeReason.Hire;
-        public string? Notes { get; set; }
-    }
 
     private sealed record LinkableApplication(Guid Id, string Label, string EventText);
 
