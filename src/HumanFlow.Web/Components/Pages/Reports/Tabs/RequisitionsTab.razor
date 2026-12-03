@@ -1,0 +1,114 @@
+@* Búsquedas del período y tiempo de contratación *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-req-from">Desde</label>
+                <input id="rp-req-from" type="date" class="form-control form-control-sm" @bind="_from" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-req-to">Hasta</label>
+                <input id="rp-req-to" type="date" class="form-control form-control-sm" @bind="_to" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@{
+    var reqs = Recruitment.Requisitions(_from, _to);
+    var hires = Recruitment.TimeToHire(_from, _to);
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Búsquedas en el período</div><div class="hf-kpi-value">@reqs.Count</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Vacantes cubiertas</div><div class="hf-kpi-value">@reqs.Sum(r => Math.Min(r.Hired, r.Vacancies)) de @reqs.Sum(r => r.Vacancies)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Vencidas</div><div class="hf-kpi-value">@reqs.Count(r => r.Overdue)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Tiempo promedio de contratación</div><div class="hf-kpi-value">@(hires.Count == 0 ? "—" : $"{Math.Round(hires.Average(h => h.Days)):0} días")</div></div>
+</div>
+
+<div class="hf-section mb-4">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Búsquedas abiertas en algún momento del período</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(reqs.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    @if (reqs.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hubo búsquedas en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Número</th><th>Título</th><th>Puesto</th><th>Área</th><th>Estado</th><th>Apertura</th><th>Objetivo</th><th>Cierre</th><th class="text-end">Vacantes</th><th class="text-end">Contratados</th><th class="text-end">Días abierta</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in reqs)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.Number</span></td>
+                            <td>@r.Title</td>
+                            <td>@r.Position</td>
+                            <td>@r.Unit</td>
+                            <td>@r.Status @(r.Overdue ? "· vencida" : "")</td>
+                            <td class="text-nowrap">@D(r.OpenDate)</td>
+                            <td class="text-nowrap">@D(r.TargetDate)</td>
+                            <td class="text-nowrap">@D(r.ClosedDate)</td>
+                            <td class="text-end">@r.Vacancies</td>
+                            <td class="text-end">@r.Hired</td>
+                            <td class="text-end">@r.DaysOpen</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="hf-section">
+    <div class="p-3"><span class="hf-text-md">Tiempo de contratación (ingresos del período)</span></div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Días promedio de contratación por área" ValueFormat="0" Suffix=" días"
+                  Points="@hires.GroupBy(h => h.Unit).Select(g => new ChartPoint(g.Key, Math.Round((decimal)g.Average(h => h.Days)))).OrderByDescending(p => p.Value).ToList()" />
+    </div>
+    @if (hires.Count > 0)
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Búsqueda</th><th>Puesto</th><th>Área</th><th>Apertura</th><th>Ingreso</th><th class="text-end">Días</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var h in hires)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@h.EmployeeNumber</span></td>
+                            <td>@h.Name</td>
+                            <td>@h.RequisitionNumber</td>
+                            <td>@h.Position</td>
+                            <td>@h.Unit</td>
+                            <td class="text-nowrap">@F(h.OpenDate)</td>
+                            <td class="text-nowrap">@F(h.HireDate)</td>
+                            <td class="text-end">@h.Days</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _from = new(Today.Year, 1, 1);
+    private DateOnly _to = Today;
+
+    private static string D(DateOnly? d) => d is DateOnly x ? F(x) : "";
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Búsquedas", $"Búsquedas del {F(_from)} al {F(_to)}",
+            ["Número", "Título", "Puesto", "Área", "Estado", "Apertura", "Objetivo", "Cierre", "Vacantes", "Contratados", "Días abierta", "Vencida"],
+            Recruitment.Requisitions(_from, _to).Select(r => (IReadOnlyList<object?>)[r.Number, r.Title, r.Position, r.Unit, r.Status,
+                r.OpenDate, r.TargetDate, r.ClosedDate, r.Vacancies, r.Hired, r.DaysOpen, r.Overdue]));
+        return Download($"informe-busquedas-{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", bytes);
+    }
+}

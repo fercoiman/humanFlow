@@ -37,9 +37,10 @@ public sealed class CompensationReport
         _employees = employees;
     }
 
-    public static async Task<CompensationReport> LoadAsync(ApplicationDbContext db, Guid tenantId)
+    /// <param name="headcount">Foto de dotación ya cargada por la página (evita cargarla de nuevo).</param>
+    public static async Task<CompensationReport> LoadAsync(ApplicationDbContext db, Guid tenantId, HeadcountReport? headcount = null)
     {
-        var headcount = await HeadcountReport.LoadAsync(db, tenantId);
+        headcount ??= await HeadcountReport.LoadAsync(db, tenantId);
         var salaries = (await db.SalaryHistories.Where(s => s.TenantId == tenantId && !s.IsDeleted).ToListAsync())
             .OrderBy(s => s.EffectiveDate).ThenBy(s => s.CreatedAt)
             .ToLookup(s => s.EmployeeId);
