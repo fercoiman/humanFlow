@@ -76,7 +76,7 @@ public sealed class HeadcountReport
 
         var people = employees.Select(e => new Person(
                 e,
-                EmploymentPeriods.Build(e.HireDate, rehiresBy[e.Id], exitsBy[e.Id].Select(t => t.ExitDate)),
+                EmploymentPeriods.Build(e.HireDate, rehiresBy[e.Id], ExitDates(e, exitsBy[e.Id])),
                 positionsBy[e.Id].ToList(),
                 workplacesBy[e.Id].ToList(),
                 leavesBy[e.Id].ToList()))
@@ -115,7 +115,7 @@ public sealed class HeadcountReport
                 x.Person.Employee.Id, x.Person.Employee.EmployeeNumber, NameOf(x.Person.Employee),
                 x.Place.Position, x.Place.Unit, WorkplaceText(x.Place.Workplace),
                 x.Person.Periods[0].Start,
-                HeadcountMath.SeniorityBand(SinceOf(x.Person), at),
+                HeadcountMath.SeniorityBand(SinceOf(x.Person, at), at),
                 x.Person.Leaves.Any(l => l.StartDate <= at && at < (l.ReturnDate ?? l.ExpectedReturnDate ?? DateOnly.MaxValue))))
             .ToList();
 
@@ -129,7 +129,7 @@ public sealed class HeadcountReport
                     x.Person.Employee.Id, x.Person.Employee.EmployeeNumber, NameOf(x.Person.Employee),
                     place.Position, place.Unit, WorkplaceText(place.Workplace), x.Exit.ExitDate,
                     EmployeeLabels.ExitTypeName(x.Exit.ExitType),
-                    HeadcountMath.SeniorityBand(SinceOf(x.Person), x.Exit.ExitDate),
+                    HeadcountMath.SeniorityBand(SinceOf(x.Person, x.Exit.ExitDate), x.Exit.ExitDate),
                     HeadcountMath.Categorize(x.Exit.ExitType));
             })
             .ToList();
@@ -143,7 +143,7 @@ public sealed class HeadcountReport
     public IReadOnlyList<GroupRow> BySeniority(DateOnly at)
     {
         var active = ActiveOn(at).ToList();
-        var counts = active.GroupBy(p => HeadcountMath.SeniorityBand(SinceOf(p), at)).ToDictionary(g => g.Key, g => g.Count());
+        var counts = active.GroupBy(p => HeadcountMath.SeniorityBand(SinceOf(p, at), at)).ToDictionary(g => g.Key, g => g.Count());
         return HeadcountMath.SeniorityBands
             .Select(b => new GroupRow(b, counts.GetValueOrDefault(b), Percent(counts.GetValueOrDefault(b), active.Count)))
             .ToList();
@@ -224,7 +224,18 @@ public sealed class HeadcountReport
 
     private static decimal Percent(int count, int total) => total == 0 ? 0m : Math.Round(count * 100m / total, 1);
 
-    private static DateOnly SinceOf(Person p) => p.Employee.SeniorityDate ?? p.Periods[0].Start;
+    /// <summary>Fecha desde la que se cuenta la antigüedad; legajos viejos sin ingreso usan la fecha de referencia.</summary>
+    private static DateOnly SinceOf(Person p, DateOnly fallback)
+        => p.Employee.SeniorityDate ?? (p.Periods.Count > 0 ? p.Periods[0].Start : fallback);
+
+    /// <summary>Bajas registradas; un legajo de baja sin registro (dato viejo) usa su fecha de egreso.</summary>
+    private static IEnumerable<DateOnly> ExitDates(Employee e, IEnumerable<TerminationRecord> records)
+    {
+        var dates = records.Select(t => t.ExitDate).ToList();
+        if (dates.Count == 0 && e.Status is EmployeeStatus.Terminated or EmployeeStatus.Archived && e.TerminationDate is DateOnly end)
+            dates.Add(end);
+        return dates;
+    }
 
     private static string NameOf(Employee e) => $"{e.FirstName} {e.LastName}";
 

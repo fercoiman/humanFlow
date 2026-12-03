@@ -72,6 +72,22 @@ public sealed class ReportsTests : ComponentTestBase
     }
 
     [Fact]
+    public void turnover_ends_at_the_last_closed_month()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+        var cut = Render<Reports>();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("button.nav-link")));
+
+        OpenTab(cut, "Rotación");
+
+        var lastClosed = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1);
+        var label = lastClosed.ToString("MMM yy", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+        cut.WaitForAssertion(() => Assert.Equal(label, cut.FindAll("table.hf-table tbody tr").Last().QuerySelector("td")!.TextContent.Trim()));
+        Assert.Equal(12, cut.FindAll("table.hf-table tbody tr").Count);
+    }
+
+    [Fact]
     public void without_reports_read_nothing_is_shown()
     {
         SignInWith("AR", Permissions.EmployeesRead);

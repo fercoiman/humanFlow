@@ -1,7 +1,19 @@
-@* Rotación anual móvil y mensual de los últimos 12 meses *@
+@* Rotación anual móvil y mensual de los 12 meses cerrados hasta la fecha elegida (por defecto, el último mes terminado) *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-turn-date">Hasta el cierre de</label>
+                <input id="rp-turn-date" type="date" class="form-control form-control-sm" @bind="_close" />
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">Se toma el mes completo de la fecha elegida.</p>
+    </div>
+</div>
+
 @{
-    var months = Report.Monthly(Today);
-    var annual = Report.AnnualTurnover(Today);
+    var months = Report.Monthly(_close);
+    var annual = Report.AnnualTurnover(_close);
 }
 <div class="hf-kpi-grid mb-4">
     <div class="hf-kpi-card"><div class="hf-kpi-label">Rotación anual</div><div class="hf-kpi-value">@Pct(annual)</div></div>
@@ -46,11 +58,15 @@
 </div>
 
 @code {
+    // Último mes terminado: un mes en curso no tiene cierre todavía
+    private DateOnly _close = FirstOfMonth(Today).AddDays(-1);
+
     private Task Export()
     {
-        var bytes = ReportExport.ToXlsx("Rotación", $"Rotación mensual al {F(Today)} · anual {Pct(Report.AnnualTurnover(Today))}",
+        var end = FirstOfMonth(_close).AddMonths(1).AddDays(-1);
+        var bytes = ReportExport.ToXlsx("Rotación", $"Rotación de los 12 meses al {F(end)} · anual {Pct(Report.AnnualTurnover(_close))}",
             ["Mes", "Dotación al cierre", "Bajas", "Voluntarias", "Involuntarias", "Rotación %"],
-            Report.Monthly(Today).Select(m => (IReadOnlyList<object?>)[MonthLabel(m.Month), m.HeadcountAtEnd, m.Exits, m.VoluntaryExits, m.InvoluntaryExits, m.TurnoverRate]));
-        return Download($"informe-rotacion-{Today:yyyyMMdd}.xlsx", bytes);
+            Report.Monthly(_close).Select(m => (IReadOnlyList<object?>)[MonthLabel(m.Month), m.HeadcountAtEnd, m.Exits, m.VoluntaryExits, m.InvoluntaryExits, m.TurnoverRate]));
+        return Download($"informe-rotacion-{end:yyyyMMdd}.xlsx", bytes);
     }
 }

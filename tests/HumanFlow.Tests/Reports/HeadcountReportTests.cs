@@ -214,6 +214,34 @@ public sealed class HeadcountReportTests
     }
 
     [Fact]
+    public async Task exit_of_an_employee_without_hire_date_does_not_break_the_report()
+    {
+        // Legajo viejo sin fecha de ingreso, dado de baja este mes
+        var c = await Setup();
+        var old = c.Hire(D(2020, 1, 1));
+        old.HireDate = null;
+        c.Exit(old, D(2026, 3, 10));
+        var report = await c.Load();
+
+        var exit = Assert.Single(report.Exits(D(2026, 3, 1), D(2026, 3, 31)));
+        Assert.Equal("Menos de 1 año", exit.SeniorityAtExit);
+        Assert.Empty(report.Active(D(2026, 3, 5), HeadcountFilter.None));
+    }
+
+    [Fact]
+    public async Task terminated_without_a_termination_record_uses_its_termination_date()
+    {
+        var c = await Setup();
+        var e = c.Hire(D(2024, 1, 1));
+        e.Status = EmployeeStatus.Terminated;
+        e.TerminationDate = D(2025, 6, 30);
+        var report = await c.Load();
+
+        Assert.Single(report.Active(D(2025, 6, 30), HeadcountFilter.None));
+        Assert.Empty(report.Active(D(2025, 7, 1), HeadcountFilter.None));
+    }
+
+    [Fact]
     public async Task rehired_employee_is_counted_again()
     {
         var c = await Setup();
