@@ -51,6 +51,9 @@ else
         case "distribucion":<DistributionTab Report="_report" Download="Download" /> break;
         case "rotacion":    <TurnoverTab Report="_report" Download="Download" />     break;
         case "antiguedad":  <SeniorityTab Report="_report" Download="Download" />    break;
+        case "ausentes":    <AbsencesTab Report="_report" Leaves="_leaves!" Download="Download" />        break;
+        case "vacaciones":  <VacationBalanceTab Report="_report" Leaves="_leaves!" Download="Download" /> break;
+        case "ausentismo":  <AbsenteeismTab Report="_report" Leaves="_leaves!" Download="Download" />     break;
     }
 }
 
@@ -58,13 +61,15 @@ else
     private static readonly (string Key, string Label)[] Tabs =
     [
         ("activos", "Activos"), ("bajas", "Bajas"), ("distribucion", "Por sede y área"),
-        ("rotacion", "Rotación"), ("antiguedad", "Antigüedad")
+        ("rotacion", "Rotación"), ("antiguedad", "Antigüedad"),
+        ("ausentes", "Ausentes"), ("vacaciones", "Vacaciones"), ("ausentismo", "Ausentismo")
     ];
 
     private const string NoPermission = "No tiene permisos para realizar esta acción.";
 
     private string _tab = "activos";
     private HeadcountReport? _report;
+    private LeaveReport? _leaves;
     private string? _permissionError;
     private bool _downloading;
 
@@ -77,6 +82,7 @@ else
             return;
         }
         // Una sola carga: las pestañas calculan en memoria sobre esta foto
+        _leaves = await LeaveReport.LoadAsync(DbContext, access.Actor.TenantId);
         _report = await HeadcountReport.LoadAsync(DbContext, access.Actor.TenantId);
     }
 

@@ -1,0 +1,20 @@
+@* Días hábiles perdidos por agrupamiento (área o sede) *@
+@if (Rows.Count > 0)
+{
+    <div class="hf-table-wrapper mb-3">
+        <table class="hf-table">
+            <thead><tr><th>@Header</th><th class="text-end">Días perdidos</th></tr></thead>
+            <tbody>
+                @foreach (var r in Rows)
+                {
+                    <tr><td>@r.Label</td><td class="text-end">@r.Days</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LostDaysRow> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public string Header { get; set; } = "";
+}
