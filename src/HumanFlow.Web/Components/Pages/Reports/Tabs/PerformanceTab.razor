@@ -1,0 +1,86 @@
+@* Desempeño de un año: calificaciones (sin borradores), promedio por área y cumplimiento de evaluaciones *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-perf-year">Año</label>
+                <select id="rp-perf-year" class="form-select form-select-sm" @bind="_year">
+                    @foreach (var y in Enumerable.Range(0, 4).Select(i => Today.Year - i)) { <option value="@y">@y</option> }
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+@{
+    var ratings = Recruitment.Ratings(_year);
+    var byUnit = Recruitment.RatingsByUnit(_year);
+    var statuses = Recruitment.ReviewStatuses(_year);
+    var missing = Recruitment.MissingReviews(_year);
+}
+<div class="hf-kpi-grid mb-4">
+    @foreach (var s in statuses)
+    {
+        <div class="hf-kpi-card"><div class="hf-kpi-label">@s.Label</div><div class="hf-kpi-value">@s.Count</div></div>
+    }
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Activos sin evaluación</div><div class="hf-kpi-value">@missing.Count</div></div>
+</div>
+
+<div class="hf-section mb-4">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Distribución de calificaciones @_year (sin borradores)</span>
+        <button class="btn-hf-secondary btn-sm" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Evaluaciones por calificación" Points="@ratings.Select(r => new ChartPoint(r.Label, r.Count)).ToList()" />
+    </div>
+    @if (byUnit.Count > 0)
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead><tr><th>Área</th><th class="text-end">Evaluaciones</th><th class="text-end">Calificación promedio (1 a 5)</th></tr></thead>
+                <tbody>
+                    @foreach (var u in byUnit)
+                    {
+                        <tr><td>@u.Unit</td><td class="text-end">@u.Reviews</td><td class="text-end">@u.Average.ToString("0.00", Es)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="hf-section">
+    <div class="p-3"><span class="hf-text-md">Activos sin evaluación en @_year</span></div>
+    @if (missing.Count == 0)
+    {
+        <div class="hf-section-body p-4 text-center text-muted">Todos los activos tienen al menos una evaluación.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table hf-missing-reviews">
+                <thead><tr><th>Legajo</th><th>Nombre</th><th>Área</th><th>Puesto</th></tr></thead>
+                <tbody>
+                    @foreach (var m in missing)
+                    {
+                        <tr><td>@m.EmployeeNumber</td><td>@m.Name</td><td>@m.Unit</td><td>@m.Position</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private int _year = Today.Year;
+
+    private Task Export()
+    {
+        var rows = Recruitment.Ratings(_year).Select(r => (IReadOnlyList<object?>)["Calificación", r.Label, r.Count, r.Percent])
+            .Concat(Recruitment.ReviewStatuses(_year).Select(s => (IReadOnlyList<object?>)["Estado", s.Label, s.Count, s.Percent]))
+            .Concat(Recruitment.MissingReviews(_year).Select(m => (IReadOnlyList<object?>)["Sin evaluación", $"{m.EmployeeNumber} {m.Name}", null, null]));
+        var bytes = ReportExport.ToXlsx("Desempeño", $"Desempeño {_year}", ["Agrupación", "Nombre", "Cantidad", "%"], rows);
+        return Download($"informe-desempeno-{_year}.xlsx", bytes);
+    }
+}

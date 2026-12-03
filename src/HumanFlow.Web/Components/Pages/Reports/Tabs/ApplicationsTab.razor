@@ -1,0 +1,97 @@
+@* Postulaciones del período: embudo por etapa actual, fuentes y motivos de rechazo *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-app-from">Desde</label>
+                <input id="rp-app-from" type="date" class="form-control form-control-sm" @bind="_from" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-app-to">Hasta</label>
+                <input id="rp-app-to" type="date" class="form-control form-control-sm" @bind="_to" />
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">Postulaciones recibidas en el período, según la etapa en la que están hoy.</p>
+    </div>
+</div>
+
+@{
+    var funnel = Recruitment.Funnel(_from, _to);
+    var total = funnel.Sum(f => f.Count);
+    var hired = funnel.Where(f => f.Label == "Contratado").Sum(f => f.Count);
+    var sources = Recruitment.Sources(_from, _to);
+    var rejections = Recruitment.Rejections(_from, _to);
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Postulaciones</div><div class="hf-kpi-value">@total</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Contratados</div><div class="hf-kpi-value">@hired</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Conversión</div><div class="hf-kpi-value">@Pct(total == 0 ? 0 : Math.Round(hired * 100m / total, 1))</div></div>
+</div>
+
+<div class="hf-section mb-4">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Postulaciones por etapa</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(total == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Postulaciones por etapa" Points="@funnel.Select(f => new ChartPoint(f.Label, f.Count)).ToList()" />
+    </div>
+</div>
+
+<div class="hf-section mb-4">
+    <div class="p-3"><span class="hf-text-md">Fuentes de candidatos</span></div>
+    @if (sources.Count == 0)
+    {
+        <div class="hf-section-body p-4 text-center text-muted">Sin postulaciones en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead><tr><th>Fuente</th><th class="text-end">Postulaciones</th><th class="text-end">Contratados</th><th class="text-end">Tasa</th></tr></thead>
+                <tbody>
+                    @foreach (var s in sources)
+                    {
+                        <tr><td>@s.Source</td><td class="text-end">@s.Applications</td><td class="text-end">@s.Hired</td><td class="text-end">@Pct(s.HireRate)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="hf-section">
+    <div class="p-3"><span class="hf-text-md">Motivos de rechazo</span></div>
+    @if (rejections.Count == 0)
+    {
+        <div class="hf-section-body p-4 text-center text-muted">Sin rechazos en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead><tr><th>Motivo</th><th class="text-end">Rechazos</th><th class="text-end">%</th></tr></thead>
+                <tbody>
+                    @foreach (var r in rejections)
+                    {
+                        <tr><td>@r.Label</td><td class="text-end">@r.Count</td><td class="text-end">@Pct(r.Percent)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _from = new(Today.Year, 1, 1);
+    private DateOnly _to = Today;
+
+    private Task Export()
+    {
+        var rows = Recruitment.Funnel(_from, _to).Select(f => (IReadOnlyList<object?>)["Etapa", f.Label, f.Count, f.Percent])
+            .Concat(Recruitment.Sources(_from, _to).Select(s => (IReadOnlyList<object?>)["Fuente (contratados)", s.Source, s.Hired, s.HireRate]))
+            .Concat(Recruitment.Rejections(_from, _to).Select(r => (IReadOnlyList<object?>)["Motivo de rechazo", r.Label, r.Count, r.Percent]));
+        var bytes = ReportExport.ToXlsx("Postulaciones", $"Postulaciones del {F(_from)} al {F(_to)}", ["Agrupación", "Nombre", "Cantidad", "%"], rows);
+        return Download($"informe-postulaciones-{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", bytes);
+    }
+}

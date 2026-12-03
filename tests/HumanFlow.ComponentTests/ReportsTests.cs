@@ -181,6 +181,50 @@ public sealed class ReportsTests : ComponentTestBase
     }
 
     [Fact]
+    public void requisitions_tab_shows_time_to_hire()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        using (var db = NewDb())
+        {
+            var hired = new Employee { TenantId = TenantId, EmployeeNumber = "EMP-010", FirstName = "Nueva", LastName = "Ingresante", HireDate = today, Status = EmployeeStatus.Active };
+            var req = new HumanFlow.Domain.Recruitment.JobRequisition { TenantId = TenantId, RequisitionNumber = "REQ-001", Title = "Analista", OpenDate = today.AddDays(-20), VacanciesCount = 1 };
+            var cand = new HumanFlow.Domain.Recruitment.Candidate { TenantId = TenantId, FirstName = "Nueva", LastName = "Ingresante" };
+            db.AddRange(hired, req, cand);
+            db.JobApplications.Add(new HumanFlow.Domain.Recruitment.JobApplication
+            {
+                TenantId = TenantId, CandidateId = cand.Id, JobRequisitionId = req.Id, ApplicationDate = today.AddDays(-15),
+                Status = HumanFlow.Domain.Recruitment.JobApplicationStatus.Hired, HiredEmployeeId = hired.Id
+            });
+            db.SaveChanges();
+        }
+
+        var cut = RenderTab("Búsquedas");
+
+        cut.WaitForAssertion(() =>
+        {
+            var row = cut.FindAll("table.hf-table tbody tr").First(r => r.TextContent.Contains("EMP-010"));
+            Assert.Contains("20", row.QuerySelectorAll("td").Last().TextContent);
+        });
+    }
+
+    [Fact]
+    public void performance_tab_lists_missing_reviews()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+
+        var cut = RenderTab("Desempeño");
+
+        cut.WaitForAssertion(() =>
+        {
+            var missing = cut.FindAll("table.hf-missing-reviews tbody tr td:first-child").Select(td => td.TextContent.Trim()).ToList();
+            Assert.Equal(["EMP-001", "EMP-002"], missing);
+        });
+    }
+
+    [Fact]
     public void without_reports_read_nothing_is_shown()
     {
         SignInWith("AR", Permissions.EmployeesRead);

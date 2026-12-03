@@ -18,6 +18,9 @@ public abstract class ReportTabBase : ComponentBase
     /// <summary>Sueldos (solo con "Ver compensaciones").</summary>
     [Parameter] public CompensationReport Compensation { get; set; } = default!;
 
+    /// <summary>Reclutamiento y desempeño.</summary>
+    [Parameter] public RecruitmentReport Recruitment { get; set; } = default!;
+
     protected static string Money(decimal value, HumanFlow.Domain.Employees.Currency currency)
         => $"{HumanFlow.Domain.Employees.Currencies.Symbol(currency)} {value.ToString("N0", Es)}";
 
