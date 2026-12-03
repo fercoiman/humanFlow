@@ -68,7 +68,7 @@ customElements.define('passkey-submit', class extends HTMLElement {
 
     async obtainCredential(useConditionalMediation, signal) {
         if (!browserSupportsPasskeys) {
-            throw new Error('Some passkey features are missing. Please update your browser.');
+            throw new Error('Su navegador no admite llaves de acceso. Actualícelo e intente de nuevo.');
         }
 
         const headers = {
@@ -82,7 +82,7 @@ customElements.define('passkey-submit', class extends HTMLElement {
             const mediation = useConditionalMediation ? 'conditional' : undefined;
             return await requestCredential(email, mediation, headers, signal);
         } else {
-            throw new Error(`Unknown passkey operation '${this.attrs.operation}'.`);
+            throw new Error(`Operación de llave de acceso desconocida: '${this.attrs.operation}'.`);
         }
     }
 
@@ -107,7 +107,7 @@ customElements.define('passkey-submit', class extends HTMLElement {
                 return;
             }
             const errorMessage = error.name === 'NotAllowedError'
-                ? 'No passkey was provided by the authenticator.'
+                ? 'No se recibió ninguna llave de acceso.'
                 : error.message;
             formData.append(`${this.attrs.name}.Error`, errorMessage);
         }

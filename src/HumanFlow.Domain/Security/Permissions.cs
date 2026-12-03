@@ -17,6 +17,7 @@ public static class Permissions
     public const string RecruitmentManage  = "recruitment.manage";
     public const string MasterDataRead     = "masterdata.read";
     public const string MasterDataManage   = "masterdata.manage";
+    public const string AuditRead          = "audit.read";
 
     public static readonly IReadOnlyList<PermissionInfo> All =
     [
@@ -32,6 +33,7 @@ public static class Permissions
         new(RecruitmentManage,  "Reclutamiento",  "Gestionar reclutamiento",             true),
         new(MasterDataRead,     "Datos maestros", "Ver datos maestros",                  false),
         new(MasterDataManage,   "Datos maestros", "Gestionar datos maestros",            true),
+        new(AuditRead,          "Auditoría",      "Ver auditoría (quién cambió qué y cuándo)", false),
     ];
 
     /// <summary>Permiso de lectura que cada permiso de gestión implica.</summary>

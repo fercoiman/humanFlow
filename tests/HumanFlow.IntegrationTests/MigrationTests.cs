@@ -43,7 +43,8 @@ public sealed class MigrationTests(SqlServerFixture sql)
 
         Assert.NotEmpty(coverage);
         var missing = coverage
-            .Where(c => !WithoutRowLevelSecurity.ContainsKey(c.Table) && (c.Filters != 1 || c.Blocks != 4))
+            .Where(c => !WithoutRowLevelSecurity.ContainsKey(c.Table)
+                        && (c.Filters != 1 || c.Blocks != (FilterOnly.ContainsKey(c.Table) ? 0 : 4)))
             .Select(c => $"{c.Table} (filtro {c.Filters}, bloqueo {c.Blocks})")
             .ToList();
         Assert.True(missing.Count == 0, "Tablas con TenantId sin RLS completo: " + string.Join(", ", missing));
@@ -54,6 +55,12 @@ public sealed class MigrationTests(SqlServerFixture sql)
     {
         ["AspNetUsers"] = "el login busca al usuario antes de conocer su tenant",
         ["EmployeeNumberSequences"] = "contador del sistema; solo lo toca EmployeeNumbers.NextAsync, con el tenant como parámetro"
+    };
+
+    /// <summary>Tablas con filtro de lectura pero sin predicados de bloqueo, con el motivo.</summary>
+    private static readonly Dictionary<string, string> FilterOnly = new()
+    {
+        ["AuditEntries"] = "el login guarda su auditoría sin tenant en la sesión; UPDATE/DELETE los impide el disparador TR_AuditEntries_Immutable"
     };
 
     private sealed record TableCoverage(string Table, int Filters, int Blocks);

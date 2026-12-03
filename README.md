@@ -49,6 +49,7 @@ Las reglas de negocio puras viven en `HumanFlow.Domain` (testeables sin base). E
 - **Contactos** (`/contacts`) — contactos de emergencia / referencias del empleado.
 - **Datos maestros** (`/master-data`) — CRUD de catálogos: países, ciudades, localidades, áreas (`OrganizationUnit`) y puestos (`JobPosition`).
 - **Administración** (`/admin`) — gestión de usuarios, roles y tenants.
+- **Auditoría** (`/audit`) — quién cambió qué y cuándo, con valores anteriores y nuevos, para un auditor externo (permiso "Ver auditoría": rol Auditor y administradores; el Analista RRHH no lo tiene). Filtros por período, operador, legajo, tipo de dato y acción; exportación a Excel, que también queda registrada. Se registra sola en cada `SaveChanges` (`Data/Auditing/AuditInterceptor`); la tabla `AuditEntries` no admite UPDATE ni DELETE (disparador `TR_AuditEntries_Immutable`).
 
 ## Multi-tenant
 

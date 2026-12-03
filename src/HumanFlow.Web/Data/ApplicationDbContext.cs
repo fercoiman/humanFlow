@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using HumanFlow.Domain.Auditing;
 using HumanFlow.Domain.Common;
 using HumanFlow.Domain.Contacts;
 using HumanFlow.Domain.Employees;
@@ -45,6 +46,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<WorkLocation> WorkLocations => Set<WorkLocation>();
     public DbSet<EmployeeWorkplace> EmployeeWorkplaces => Set<EmployeeWorkplace>();
     public DbSet<TenantLaborSettings> TenantLaborSettings => Set<TenantLaborSettings>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     // ── Aislamiento por tenant ─────────────────────────────────────────
     // Cerrado por defecto: sin tenant asignado (Guid.Empty) no se ve ninguna fila de entidades
@@ -63,6 +65,17 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     }
 
     public void DisableTenantFilter() => TenantFilterDisabled = true;
+
+    // ── Auditoría ──────────────────────────────────────────────────────
+
+    /// <summary>Operador al que se atribuyen los cambios (null = proceso del sistema).</summary>
+    public string? ActorUserId { get; private set; }
+
+    public void SetActor(string? userId) => ActorUserId = userId;
+
+    /// <summary>La auditoría va siempre: cualquier contexto (app, tests, herramientas) registra sus cambios.</summary>
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder.AddInterceptors(Auditing.AuditInterceptor.Instance);
 
     /// <summary>Saltea el aislamiento hasta liberar el resultado; restaura el estado anterior.</summary>
     public IDisposable BypassTenantFilter()
@@ -156,6 +169,19 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             entity.Property(x => x.Name).HasMaxLength(200);
             entity.Property(x => x.CountryCode).HasMaxLength(2).IsRequired();
             entity.Property(x => x.StateName).HasMaxLength(100);
+        });
+
+        builder.Entity<AuditEntry>(entity =>
+        {
+            entity.Property(x => x.Action).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.UserId).HasMaxLength(450);
+            entity.Property(x => x.UserName).HasMaxLength(256);
+            entity.Property(x => x.EntityType).HasMaxLength(100);
+            entity.Property(x => x.EntityId).HasMaxLength(100);
+            entity.Property(x => x.Summary).HasMaxLength(300);
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAt });
+            entity.HasIndex(x => new { x.TenantId, x.EmployeeId });
+            entity.HasIndex(x => new { x.TenantId, x.UserId });
         });
 
         builder.Entity<WorkLocation>(entity =>

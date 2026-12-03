@@ -35,10 +35,14 @@ else if (_employee is null)
 else
 {
     <!-- ── Header ─────────────────────────────────────────── -->
-    <div class="hf-mb-075">
+    <div class="hf-mb-075 d-flex justify-content-between align-items-center">
         <a class="hf-text-sm text-muted text-decoration-none" href="employees">
             ← Legajos
         </a>
+        @if (Can(Permissions.AuditRead))
+        {
+            <a class="btn-hf-secondary btn-xs text-decoration-none" href="@($"audit?employee={_employee.Id}")">Ver auditoría de este legajo</a>
+        }
     </div>
 
     <div class="hf-employee-header">
