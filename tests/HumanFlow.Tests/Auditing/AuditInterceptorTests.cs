@@ -1,6 +1,7 @@
 using System.Globalization;
 using HumanFlow.Domain.Auditing;
 using HumanFlow.Domain.Employees;
+using HumanFlow.Domain.Security;
 using HumanFlow.Domain.Tenancy;
 using HumanFlow.Web.Data;
 using HumanFlow.Web.Data.Auditing;
@@ -175,6 +176,32 @@ public sealed class AuditInterceptorTests
 
         Assert.Equal(other.Id, Assert.Single(Entries(c.Db, nameof(Employee))).TenantId);
         Assert.Equal(other.Id, Entries(c.Db, nameof(Tenant)).Single(a => a.EntityId == other.Id.ToString()).TenantId);
+    }
+
+    [Fact]
+    public async Task role_links_take_the_tenant_of_their_role_and_a_readable_summary()
+    {
+        // Administrador global del tenant T editando roles del tenant B (con bypass)
+        var c = await Setup();
+        var other = new Tenant { Name = "B", Slug = "b", CountryCode = "UY" };
+        var role = new Role { TenantId = other.Id, Name = "Analista", Description = "x" };
+        c.Db.Tenants.Add(other);
+        c.Db.HumanFlowRoles.Add(role);
+        await c.Db.SaveChangesAsync();
+        c.Db.SetTenant(c.Tenant);
+        c.Db.DisableTenantFilter();
+        c.Db.SetActor(c.User.Id);
+
+        c.Db.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionKey = Permissions.CompensationManage });
+        c.Db.UserTenantRoles.Add(new UserTenantRole { UserId = c.User.Id, RoleId = role.Id });
+        await c.Db.SaveChangesAsync();
+
+        var permission = Assert.Single(Entries(c.Db, nameof(RolePermission)));
+        Assert.Equal(other.Id, permission.TenantId);
+        Assert.Equal("Analista — Gestionar compensaciones", permission.Summary);
+        var link = Assert.Single(Entries(c.Db, nameof(UserTenantRole)));
+        Assert.Equal(other.Id, link.TenantId);
+        Assert.Equal("ana@demo.test — Analista", link.Summary);
     }
 
     [Fact]

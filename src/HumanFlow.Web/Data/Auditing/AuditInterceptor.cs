@@ -5,6 +5,7 @@ using System.Text.Unicode;
 using HumanFlow.Domain.Auditing;
 using HumanFlow.Domain.Common;
 using HumanFlow.Domain.Employees;
+using HumanFlow.Domain.Security;
 using HumanFlow.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -60,7 +61,7 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         if (eventData.Context is ApplicationDbContext db)
-            Capture(db, ActorName(db));
+            Capture(db, Prepare(db));
         return result;
     }
 
@@ -68,21 +69,78 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
         DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
         if (eventData.Context is ApplicationDbContext db)
-            Capture(db, await ActorNameAsync(db, cancellationToken));
+            Capture(db, await PrepareAsync(db, cancellationToken));
         return result;
     }
 
-    // Nombre tal como está en la base antes de este guardado (si el operador se renombra ahora, queda el anterior)
-    private static string? ActorName(ApplicationDbContext db)
-        => db.ActorUserId is null ? null
-            : db.Users.AsNoTracking().Where(u => u.Id == db.ActorUserId).Select(u => u.Email ?? u.UserName).FirstOrDefault();
+    /// <summary>
+    /// Datos leídos antes de guardar: nombre del operador (tal como está en la base, si se renombra ahora queda el
+    /// anterior) y roles/usuarios de los vínculos sin TenantId (permisos de rol, roles de usuario).
+    /// </summary>
+    private sealed record Lookups(
+        string? ActorName,
+        IReadOnlyDictionary<Guid, (Guid TenantId, string Name)> Roles,
+        IReadOnlyDictionary<string, string> Users);
 
-    private static async Task<string?> ActorNameAsync(ApplicationDbContext db, CancellationToken ct)
-        => db.ActorUserId is null ? null
-            : await db.Users.AsNoTracking().Where(u => u.Id == db.ActorUserId).Select(u => u.Email ?? u.UserName).FirstOrDefaultAsync(ct);
-
-    private static void Capture(ApplicationDbContext db, string? actorName)
+    private static (HashSet<Guid> Roles, HashSet<string> Users) Wanted(ApplicationDbContext db)
     {
+        db.ChangeTracker.DetectChanges();
+        var roles = new HashSet<Guid>();
+        var users = new HashSet<string>();
+        foreach (var entry in db.ChangeTracker.Entries()
+                     .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if (entry.Entity is RolePermission rp) roles.Add(rp.RoleId);
+            if (entry.Entity is UserTenantRole utr) { roles.Add(utr.RoleId); users.Add(utr.UserId); }
+        }
+        return (roles, users);
+    }
+
+    private static (Dictionary<Guid, (Guid, string)> Roles, Dictionary<string, string> Users) Tracked(ApplicationDbContext db)
+        => (db.ChangeTracker.Entries<Role>().ToDictionary(e => e.Entity.Id, e => (e.Entity.TenantId, e.Entity.Name)),
+            db.ChangeTracker.Entries<ApplicationUser>().ToDictionary(e => e.Entity.Id, e => e.Entity.Email ?? e.Entity.UserName ?? e.Entity.Id));
+
+    private static Lookups Prepare(ApplicationDbContext db)
+    {
+        var (wantedRoles, wantedUsers) = Wanted(db);
+        var (roles, users) = Tracked(db);
+        var missingRoles = wantedRoles.Where(id => !roles.ContainsKey(id)).ToList();
+        if (missingRoles.Count > 0)
+            foreach (var r in db.HumanFlowRoles.IgnoreQueryFilters().AsNoTracking().Where(r => missingRoles.Contains(r.Id))
+                         .Select(r => new { r.Id, r.TenantId, r.Name }).ToList())
+                roles[r.Id] = (r.TenantId, r.Name);
+        var missingUsers = wantedUsers.Where(id => !users.ContainsKey(id)).ToList();
+        if (missingUsers.Count > 0)
+            foreach (var u in db.Users.AsNoTracking().Where(u => missingUsers.Contains(u.Id))
+                         .Select(u => new { u.Id, Name = u.Email ?? u.UserName }).ToList())
+                users[u.Id] = u.Name ?? u.Id;
+        var actor = db.ActorUserId is null ? null
+            : db.Users.AsNoTracking().Where(u => u.Id == db.ActorUserId).Select(u => u.Email ?? u.UserName).FirstOrDefault();
+        return new Lookups(actor, roles, users);
+    }
+
+    private static async Task<Lookups> PrepareAsync(ApplicationDbContext db, CancellationToken ct)
+    {
+        var (wantedRoles, wantedUsers) = Wanted(db);
+        var (roles, users) = Tracked(db);
+        var missingRoles = wantedRoles.Where(id => !roles.ContainsKey(id)).ToList();
+        if (missingRoles.Count > 0)
+            foreach (var r in await db.HumanFlowRoles.IgnoreQueryFilters().AsNoTracking().Where(r => missingRoles.Contains(r.Id))
+                         .Select(r => new { r.Id, r.TenantId, r.Name }).ToListAsync(ct))
+                roles[r.Id] = (r.TenantId, r.Name);
+        var missingUsers = wantedUsers.Where(id => !users.ContainsKey(id)).ToList();
+        if (missingUsers.Count > 0)
+            foreach (var u in await db.Users.AsNoTracking().Where(u => missingUsers.Contains(u.Id))
+                         .Select(u => new { u.Id, Name = u.Email ?? u.UserName }).ToListAsync(ct))
+                users[u.Id] = u.Name ?? u.Id;
+        var actor = db.ActorUserId is null ? null
+            : await db.Users.AsNoTracking().Where(u => u.Id == db.ActorUserId).Select(u => u.Email ?? u.UserName).FirstOrDefaultAsync(ct);
+        return new Lookups(actor, roles, users);
+    }
+
+    private static void Capture(ApplicationDbContext db, Lookups lookups)
+    {
+        var actorName = lookups.ActorName;
         db.ChangeTracker.DetectChanges();
         var now = DateTimeOffset.UtcNow;
         var audits = new List<AuditEntry>();
@@ -100,7 +158,7 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
             Stamp(entry, db.ActorUserId, now);
 
             if (!IsAudited(entry.Metadata.ClrType)) continue;
-            var audit = Build(entry, db, actorName, now);
+            var audit = Build(entry, db, lookups, now);
             if (audit is not null) audits.Add(audit);
         }
 
@@ -122,8 +180,9 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
     private static bool IsAudited(Type type)
         => type.Namespace?.StartsWith("HumanFlow.", StringComparison.Ordinal) == true && !NotAudited.Contains(type);
 
-    private static AuditEntry? Build(EntityEntry entry, ApplicationDbContext db, string? actorName, DateTimeOffset now)
+    private static AuditEntry? Build(EntityEntry entry, ApplicationDbContext db, Lookups lookups, DateTimeOffset now)
     {
+        var actorName = lookups.ActorName;
         AuditAction action;
         var changes = new List<AuditChange>();
 
@@ -159,7 +218,7 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
         var (userId, userName) = Actor(entry, db, actorName);
         return new AuditEntry
         {
-            TenantId   = TenantOf(entry, db),
+            TenantId   = TenantOf(entry, db, lookups),
             OccurredAt = now,
             UserId     = userId,
             UserName   = Truncate(userName, 256) ?? AuditEntry.SystemUserName,
@@ -168,7 +227,7 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
             EntityId   = Truncate(string.Join("|", entry.Metadata.FindPrimaryKey()!.Properties
                              .Select(k => Format(entry.Property(k.Name).CurrentValue))), 100)!,
             EmployeeId = EmployeeOf(entry),
-            Summary    = Truncate(SummaryOf(entry), 300),
+            Summary    = Truncate(SummaryOf(entry, lookups), 300),
             Changes    = AuditChange.Serialize(changes)
         };
     }
@@ -204,13 +263,22 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
         return (null, null);
     }
 
-    private static Guid TenantOf(EntityEntry entry, ApplicationDbContext db)
+    private static Guid TenantOf(EntityEntry entry, ApplicationDbContext db, Lookups lookups)
     {
         if (entry.Entity is Tenant tenant) return tenant.Id;
         var property = entry.Metadata.FindProperty("TenantId");
         if (property is not null && entry.Property("TenantId").CurrentValue is Guid id) return id;
+        // Permisos de rol y roles de usuario: el tenant del rol (un admin global puede editar otro tenant)
+        if (RoleOf(entry) is Guid roleId && lookups.Roles.TryGetValue(roleId, out var role)) return role.TenantId;
         return db.TenantFilterId;
     }
+
+    private static Guid? RoleOf(EntityEntry entry) => entry.Entity switch
+    {
+        RolePermission rp => rp.RoleId,
+        UserTenantRole utr => utr.RoleId,
+        _ => null
+    };
 
     private static Guid? EmployeeOf(EntityEntry entry)
     {
@@ -218,13 +286,18 @@ public sealed class AuditInterceptor : SaveChangesInterceptor
         return entry.Metadata.FindProperty("EmployeeId") is not null ? entry.Property("EmployeeId").CurrentValue as Guid? : null;
     }
 
-    private static string? SummaryOf(EntityEntry entry) => entry.Entity switch
+    private static string? SummaryOf(EntityEntry entry, Lookups lookups) => entry.Entity switch
     {
         Employee e        => $"{e.EmployeeNumber} {e.FirstName} {e.LastName}",
         ApplicationUser u => u.Email ?? u.UserName,
+        RolePermission rp => $"{RoleName(rp.RoleId, lookups)} — {Permissions.All.FirstOrDefault(p => p.Key == rp.PermissionKey)?.DisplayName ?? rp.PermissionKey}",
+        UserTenantRole ur => $"{lookups.Users.GetValueOrDefault(ur.UserId, ur.UserId)} — {RoleName(ur.RoleId, lookups)}",
         _ => (entry.Metadata.FindProperty("Name") is not null ? entry.Property("Name").CurrentValue as string : null)
              ?? (entry.Metadata.FindProperty("Title") is not null ? entry.Property("Title").CurrentValue as string : null)
     };
+
+    private static string RoleName(Guid roleId, Lookups lookups)
+        => lookups.Roles.TryGetValue(roleId, out var role) ? role.Name : roleId.ToString();
 
     private static string? Truncate(string? text, int max) => text is null || text.Length <= max ? text : text[..max];
 }

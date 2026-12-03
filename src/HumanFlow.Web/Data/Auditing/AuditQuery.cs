@@ -19,7 +19,8 @@ public static partial class AuditQuery
 
     /// <summary>Campos con el id de otro registro: se muestran por su nombre.</summary>
     private static readonly HashSet<string> EmployeeRefs = ["EmployeeId", "ManagerEmployeeId"];
-    private static readonly HashSet<string> NameRefs = ["JobPositionId", "OrganizationUnitId", "WorkLocationId", "HolidayLocationId"];
+    private static readonly HashSet<string> NameRefs = ["JobPositionId", "OrganizationUnitId", "WorkLocationId", "HolidayLocationId", "RoleId"];
+    private static readonly HashSet<string> UserRefs = ["UserId"];
 
     public static async Task<(IReadOnlyList<AuditRow> Rows, int Total)> SearchAsync(
         ApplicationDbContext db, Guid tenantId, AuditFilter filter, int page, int pageSize)
@@ -118,7 +119,7 @@ public static partial class AuditQuery
     /// <summary>Valor guardado (texto invariante) a texto para el auditor.</summary>
     private static string Display(string field, string value, IReadOnlyDictionary<Guid, string> names)
     {
-        if ((EmployeeRefs.Contains(field) || NameRefs.Contains(field)) && Guid.TryParse(value, out var id))
+        if ((EmployeeRefs.Contains(field) || NameRefs.Contains(field) || UserRefs.Contains(field)) && Guid.TryParse(value, out var id))
             return names.GetValueOrDefault(id, value);
         if (value == "true") return "Sí";
         if (value == "false") return "No";
@@ -139,8 +140,14 @@ public static partial class AuditQuery
 
         var employees = Ids(EmployeeRefs);
         var others = Ids(NameRefs);
+        var users = Ids(UserRefs).Select(g => g.ToString()).ToList();
         var names = new Dictionary<Guid, string>();
-        if (employees.Count == 0 && others.Count == 0) return names;
+        if (employees.Count == 0 && others.Count == 0 && users.Count == 0) return names;
+
+        if (users.Count > 0)
+            foreach (var u in await db.Users.Where(u => u.TenantId == tenantId && users.Contains(u.Id))
+                         .Select(u => new { u.Id, Name = u.Email ?? u.UserName }).ToListAsync())
+                if (Guid.TryParse(u.Id, out var g) && u.Name is not null) names[g] = u.Name;
 
         // Incluye registros dados de baja: la auditoría habla del pasado
         foreach (var e in await db.Employees.IgnoreQueryFilters().Where(e => e.TenantId == tenantId && employees.Contains(e.Id))
@@ -157,6 +164,9 @@ public static partial class AuditQuery
             foreach (var l in await db.WorkLocations.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && others.Contains(l.Id))
                          .Select(l => new { l.Id, l.Name }).ToListAsync())
                 names[l.Id] = l.Name;
+            foreach (var r in await db.HumanFlowRoles.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && others.Contains(r.Id))
+                         .Select(r => new { r.Id, r.Name }).ToListAsync())
+                names[r.Id] = r.Name;
         }
         return names;
     }

@@ -93,6 +93,26 @@ public sealed class AuditQueryTests
     }
 
     [Fact]
+    public async Task role_and_user_ids_are_shown_by_name()
+    {
+        var c = await Setup();
+        var role = new HumanFlow.Domain.Security.Role { TenantId = c.Tenant, Name = "Analista", Description = "x" };
+        var user = new ApplicationUser { UserName = "ana@demo.test", Email = "ana@demo.test", TenantId = c.Tenant };
+        c.Db.HumanFlowRoles.Add(role);
+        c.Db.Users.Add(user);
+        var entry = Entry(c.Tenant, At(12, 1), null, new AuditChange("RoleId", null, role.Id.ToString()), new AuditChange("UserId", null, user.Id));
+        entry.EntityType = "UserTenantRole";
+        entry.Action = AuditAction.Created;
+        c.Db.AuditEntries.Add(entry);
+        await c.Db.SaveChangesAsync();
+
+        var filter = new AuditFilter(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), null, null, "UserTenantRole", null);
+        var row = Assert.Single((await AuditQuery.SearchAsync(c.Db, c.Tenant, filter, 1, 50)).Rows);
+
+        Assert.Equal(["Rol: Analista", "Usuario: ana@demo.test"], row.Changes);
+    }
+
+    [Fact]
     public async Task unknown_field_falls_back_to_technical_name()
     {
         var c = await Setup();
