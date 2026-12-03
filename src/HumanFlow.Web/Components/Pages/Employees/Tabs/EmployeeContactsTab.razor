@@ -1,0 +1,161 @@
+@* Pestaña Contactos: contactos de emergencia y familiares del empleado. *@
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Contactos personales</h2>
+        @if (!_showContactForm)
+        {
+            @if (Can(Permissions.EmployeesManage))
+            {
+                <button class="btn btn-primary btn-sm" @onclick="() => _showContactForm = true">+ Agregar contacto</button>
+            }
+        }
+    </div>
+
+    @if (Contacts.Count == 0 && !_showContactForm)
+    {
+        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+            Sin contactos personales registrados.
+        </div>
+    }
+    else
+    {
+        <div class="hf-contact-grid">
+            @foreach (var c in Contacts)
+            {
+                <div class="hf-contact-card">
+                    <div class="hf-contact-name">@c.FullName</div>
+                    <div class="hf-contact-rel">
+                        @EmployeeLabels.Relationship(c.Relationship)
+                        @if (c.IsPrimaryEmergencyContact)
+                        {
+                            <span class="hf-badge hf-badge-danger" style="margin-left:.375rem;font-size:.625rem">Emergencia</span>
+                        }
+                        else if (c.IsEmergencyContact)
+                        {
+                            <span class="hf-badge hf-badge-warning" style="margin-left:.375rem;font-size:.625rem">Emergencia</span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrEmpty(c.Phone))
+                    {
+                        <div class="hf-contact-detail">
+                            <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.38 2 2 0 0 1 3.6 1.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.89a16 16 0 0 0 6.1 6.1l.94-.94a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                            @c.Phone
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(c.Email))
+                    {
+                        <div class="hf-contact-detail">
+                            <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                            @c.Email
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(c.Notes))
+                    {
+                        <div style="font-size:.8125rem;color:var(--color-foreground-subtle);font-style:italic;margin-top:.125rem">@c.Notes</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (_showContactForm)
+    {
+        <div class="hf-add-form">
+            <p class="hf-add-form-title">Agregar contacto personal</p>
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Nombre completo <span style="color:var(--color-destructive)">*</span></label>
+                    <input class="form-control form-control-sm" @bind="_cf.FullName" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Vínculo</label>
+                    <InputSelect TValue="ContactRelationship" @bind-Value="_cf.Relationship" class="form-select form-select-sm">
+                        @foreach (var r in Enum.GetValues<ContactRelationship>())
+                        {
+                            <option value="@r">@EmployeeLabels.Relationship(r)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Teléfono</label>
+                    <input class="form-control form-control-sm" @bind="_cf.Phone" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Email</label>
+                    <input class="form-control form-control-sm" type="email" @bind="_cf.Email" />
+                </div>
+                <div style="display:flex;flex-direction:column;gap:.5rem;justify-content:flex-end">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="chkEmergency" @bind="_cf.IsEmergencyContact" />
+                        <label class="form-check-label" for="chkEmergency" style="font-size:.875rem">Contacto de emergencia</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="chkPrimary" @bind="_cf.IsPrimaryEmergencyContact" />
+                        <label class="form-check-label" for="chkPrimary" style="font-size:.875rem">Principal de emergencia</label>
+                    </div>
+                </div>
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Notas</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_cf.Notes"></textarea>
+                </div>
+                @if (!string.IsNullOrEmpty(_contactError))
+                {
+                    <div class="hf-alert-error">@_contactError</div>
+                }
+            </div>
+            <div class="hf-form-actions">
+                <button class="btn btn-primary btn-sm" @onclick="SaveContact">Guardar contacto</button>
+                <button class="btn-hf-secondary" @onclick="() => { _showContactForm = false; _contactError = null; }">Cancelar</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<EmployeeContact> Contacts { get; set; } = [];
+
+    private bool _showContactForm;
+    private string? _contactError;
+    private ContactForm _cf = new();
+
+    private async Task SaveContact()
+    {
+        if (!await AllowedAsync(Permissions.EmployeesManage)) { _contactError = NoPermission; return; }
+        _contactError = null;
+        if (string.IsNullOrWhiteSpace(_cf.FullName))
+        {
+            _contactError = "El nombre del contacto es obligatorio.";
+            return;
+        }
+
+        DbContext.EmployeeContacts.Add(new EmployeeContact
+        {
+            TenantId = Employee.TenantId,
+            EmployeeId = Employee.Id,
+            FullName = _cf.FullName.Trim(),
+            Relationship = _cf.Relationship,
+            Phone = _cf.Phone,
+            Email = _cf.Email,
+            IsEmergencyContact = _cf.IsEmergencyContact || _cf.IsPrimaryEmergencyContact,
+            IsPrimaryEmergencyContact = _cf.IsPrimaryEmergencyContact,
+            Notes = _cf.Notes
+        });
+
+        await DbContext.SaveChangesAsync();
+        _showContactForm = false;
+        _cf = new ContactForm();
+        await ReloadAsync();
+    }
+
+    private sealed class ContactForm
+    {
+        public string FullName { get; set; } = "";
+        public ContactRelationship Relationship { get; set; } = ContactRelationship.Other;
+        public string? Phone { get; set; }
+        public string? Email { get; set; }
+        public bool IsEmergencyContact { get; set; }
+        public bool IsPrimaryEmergencyContact { get; set; }
+        public string? Notes { get; set; }
+    }
+}

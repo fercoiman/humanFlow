@@ -10,23 +10,21 @@ HRMS (Human Resources Management System) multi-tenant construido con **.NET 10**
 - **Blazor Server** (`@rendermode InteractiveServer`)
 - **Entity Framework Core 10** + **SQL Server** (LocalDB en desarrollo)
 - **ASP.NET Core Identity** con login externo (Microsoft / Google) opcional
-- Arquitectura en capas: `Domain` → `Application` → `Infrastructure` → `Web`
+- Dos proyectos: `Domain` (reglas sin dependencias) → `Web` (UI, datos y servicios)
 
 ## Estructura del proyecto
 
 ```
 HumanFlow.slnx
 src/
-  HumanFlow.Domain/          Entidades y enums del dominio (Employees, Recruitment, Geography, Tenancy, Security...)
-  HumanFlow.Application/     Capa de aplicación (casos de uso) — en construcción
-  HumanFlow.Infrastructure/  Implementaciones de infraestructura — en construcción
-  HumanFlow.Web/             Blazor Server: páginas, DbContext, migraciones, seed de datos
+  HumanFlow.Domain/          Entidades, enums y reglas puras (LCT, feriados, lugares de trabajo...)
+  HumanFlow.Web/             Blazor Server: páginas, DbContext, migraciones, servicios (Data/*Service.cs)
 tests/
   HumanFlow.Tests/           Pruebas unitarias
 docs/                        Specs y planes de implementación
 ```
 
-Actualmente la lógica de acceso a datos vive directamente en las páginas Razor de `HumanFlow.Web` a través de `ApplicationDbContext` (EF Core), sin pasar todavía por `Application`/`Infrastructure`.
+Las reglas de negocio puras viven en `HumanFlow.Domain` (testeables sin base). El acceso a datos usa `ApplicationDbContext` (EF Core) desde las páginas y los servicios de `HumanFlow.Web/Data`. `GET /health` informa el estado de la base.
 
 ## Funcionalidades
 

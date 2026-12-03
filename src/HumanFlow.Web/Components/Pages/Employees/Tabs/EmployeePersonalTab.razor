@@ -1,0 +1,329 @@
+@* Pestaña Datos personales: ficha del empleado y su edición. *@
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Datos personales</h2>
+        @if (!_editingPersonal)
+        {
+            @if (Can(Permissions.EmployeesManage))
+            {
+                <button class="btn-hf-secondary" @onclick="StartEditPersonal">Editar</button>
+            }
+        }
+    </div>
+
+    @if (!_editingPersonal)
+    {
+        <div class="hf-field-grid">
+            <div class="hf-section-divider">Contacto corporativo</div>
+            <FieldView Label="Email corporativo" Value="@Employee.Email" />
+            <FieldView Label="Email personal" Value="@Employee.PersonalEmail" />
+            <FieldView Label="Teléfono" Value="@Employee.Phone" />
+
+            <div class="hf-section-divider">Identificación</div>
+            <FieldView Label="DNI" Value="@Employee.NationalId" />
+            <FieldView Label="CUIL / CUIT" Value="@Employee.TaxId" />
+            <FieldView Label="Fecha de nacimiento" Value="@Employee.BirthDate?.ToString("dd/MM/yyyy")" />
+            <FieldView Label="Estado civil" Value="@EmployeeLabels.MaritalStatusName(Employee.MaritalStatus)" />
+            <FieldView Label="Nacionalidad" Value="@Employee.Nationality" />
+            <FieldView Label="Cargas de familia" Value="@(Employee.HasFamilyDependents ? "Sí" : "No")" />
+
+            <div class="hf-section-divider">Lugar de nacimiento</div>
+            <FieldView Label="País" Value="@GetCountryName(Employee.BirthCountryId)" />
+            <FieldView Label="Provincia / Estado" Value="@GetStateName(Employee.BirthCityId)" />
+            <FieldView Label="Ciudad" Value="@GetCityName(Employee.BirthCityId)" />
+            <FieldView Label="Localidad" Value="@GetLocalityName(Employee.BirthLocalityId)" />
+
+            <div class="hf-section-divider">Domicilio</div>
+            <FieldView Label="Calle" Value="@Employee.AddressStreet" />
+            <FieldView Label="País" Value="@GetCountryName(Employee.CountryId)" />
+            <FieldView Label="Provincia / Estado" Value="@GetStateName(Employee.CityId)" />
+            <FieldView Label="Ciudad" Value="@GetCityName(Employee.CityId)" />
+            <FieldView Label="Localidad" Value="@GetLocalityName(Employee.LocalityId)" />
+            <FieldView Label="Código postal" Value="@GetPostalCode(Employee.LocalityId)" />
+        </div>
+    }
+    else
+    {
+        <div class="hf-add-form" style="margin:1.25rem">
+            <p class="hf-add-form-title">Editar datos personales</p>
+            <div class="hf-form-grid">
+                <div class="hf-section-divider">Contacto</div>
+                <div>
+                    <label class="hf-field-label form-label">Email corporativo</label>
+                    <input class="form-control form-control-sm" type="email" @bind="_pe.Email" placeholder="nombre@empresa.com" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Email personal</label>
+                    <input class="form-control form-control-sm" type="email" @bind="_pe.PersonalEmail" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Teléfono</label>
+                    <input class="form-control form-control-sm" type="tel" @bind="_pe.Phone" placeholder="+54 11 0000-0000" />
+                </div>
+
+                <div class="hf-section-divider">Identificación</div>
+                <div>
+                    <label class="hf-field-label form-label">DNI</label>
+                    <input class="form-control form-control-sm" @bind="_pe.NationalId" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">CUIL / CUIT</label>
+                    <input class="form-control form-control-sm" @bind="_pe.TaxId" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Fecha de nacimiento</label>
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_pe.BirthDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Estado civil</label>
+                    <InputSelect TValue="MaritalStatus?" @bind-Value="_pe.MaritalStatus" class="form-select form-select-sm">
+                        <option value="">— Sin datos —</option>
+                        @foreach (var ms in Enum.GetValues<MaritalStatus>().Where(m => m != MaritalStatus.Unknown))
+                        {
+                            <option value="@ms">@EmployeeLabels.MaritalStatusName(ms)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Nacionalidad</label>
+                    <input class="form-control form-control-sm" @bind="_pe.Nationality" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Cargas de familia</label>
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="pe-dependents" @bind="_pe.HasFamilyDependents" />
+                        <label class="form-check-label" for="pe-dependents">Tiene cargas de familia</label>
+                    </div>
+                </div>
+
+                <div class="hf-section-divider">Lugar de nacimiento</div>
+                <div>
+                    <label class="hf-field-label form-label">País de nacimiento</label>
+                    <select class="form-select form-select-sm" @bind="_pe.BirthCountryId" @bind:after="ResetBirthCity">
+                        <option value="">— Sin datos —</option>
+                        @foreach (var c in Countries)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Ciudad de nacimiento</label>
+                    <select class="form-select form-select-sm" @bind="_pe.BirthCityId" @bind:after="ResetBirthLocality"
+                            disabled="@(!Guid.TryParse(_pe.BirthCountryId, out _))">
+                        <option value="">— Seleccione ciudad —</option>
+                        @foreach (var c in BirthCitiesFiltered)
+                        {
+                            <option value="@c.Id">@c.Name @(string.IsNullOrEmpty(c.StateName) ? "" : $"({c.StateName})")</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Localidad de nacimiento</label>
+                    <select class="form-select form-select-sm" @bind="_pe.BirthLocalityId"
+                            disabled="@(!Guid.TryParse(_pe.BirthCityId, out _))">
+                        <option value="">— Seleccione localidad —</option>
+                        @foreach (var l in BirthLocalitiesFiltered)
+                        {
+                            <option value="@l.Id">@l.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="hf-section-divider">Domicilio</div>
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Calle / Dirección</label>
+                    <input class="form-control form-control-sm" @bind="_pe.AddressStreet" @bind:event="oninput" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">País</label>
+                    <select class="form-select form-select-sm" @bind="_pe.AddressCountryId" @bind:after="ResetAddressCity">
+                        <option value="">— Sin datos —</option>
+                        @foreach (var c in Countries)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Ciudad</label>
+                    <select class="form-select form-select-sm" @bind="_pe.AddressCityId" @bind:after="ResetAddressLocality"
+                            disabled="@(!Guid.TryParse(_pe.AddressCountryId, out _))">
+                        <option value="">— Seleccione ciudad —</option>
+                        @foreach (var c in AddressCitiesFiltered)
+                        {
+                            <option value="@c.Id">@c.Name @(string.IsNullOrEmpty(c.StateName) ? "" : $"({c.StateName})")</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Localidad</label>
+                    <select class="form-select form-select-sm" @bind="_pe.AddressLocalityId"
+                            disabled="@(!Guid.TryParse(_pe.AddressCityId, out _))">
+                        <option value="">— Seleccione localidad —</option>
+                        @foreach (var l in AddressLocalitiesFiltered)
+                        {
+                            <option value="@l.Id">@l.Name @(string.IsNullOrEmpty(l.PostalCode) ? "" : $"({l.PostalCode})")</option>
+                        }
+                    </select>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_personalError))
+                {
+                    <div class="hf-alert-error">@_personalError</div>
+                }
+            </div>
+            <div class="hf-form-actions">
+                <button class="btn btn-primary btn-sm" @onclick="SavePersonal">Guardar cambios</button>
+                <button class="btn-hf-secondary" @onclick="() => _editingPersonal = false">Cancelar</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<Country> Countries { get; set; } = [];
+    [Parameter] public List<City> Cities { get; set; } = [];
+    [Parameter] public List<Locality> Localities { get; set; } = [];
+    /// <summary>Puesto y área actuales (se muestran en la ficha).</summary>
+    [Parameter] public string JobPositionTitle { get; set; } = "";
+    [Parameter] public string UnitName { get; set; } = "";
+
+    private bool _editingPersonal;
+    private string? _personalError;
+    private PersonalEdit _pe = new();
+
+    private IEnumerable<City> BirthCitiesFiltered
+        => Guid.TryParse(_pe.BirthCountryId, out var bcId)
+            ? Cities.Where(c => c.CountryId == bcId)
+            : [];
+
+    private IEnumerable<Locality> BirthLocalitiesFiltered
+        => Guid.TryParse(_pe.BirthCityId, out var bciId)
+            ? Localities.Where(l => l.CityId == bciId)
+            : [];
+
+    private IEnumerable<City> AddressCitiesFiltered
+        => Guid.TryParse(_pe.AddressCountryId, out var acId)
+            ? Cities.Where(c => c.CountryId == acId)
+            : [];
+
+    private IEnumerable<Locality> AddressLocalitiesFiltered
+        => Guid.TryParse(_pe.AddressCityId, out var aciId)
+            ? Localities.Where(l => l.CityId == aciId)
+            : [];
+
+    private void StartEditPersonal()
+    {
+        _pe = new PersonalEdit
+        {
+            Email           = Employee.Email,
+            PersonalEmail   = Employee.PersonalEmail,
+            Phone           = Employee.Phone,
+            NationalId      = Employee.NationalId,
+            TaxId           = Employee.TaxId,
+            BirthDate       = Employee.BirthDate,
+            MaritalStatus   = Employee.MaritalStatus,
+            Nationality     = Employee.Nationality,
+            HasFamilyDependents = Employee.HasFamilyDependents,
+            BirthCountryId  = Employee.BirthCountryId?.ToString()  ?? "",
+            BirthCityId     = Employee.BirthCityId?.ToString()     ?? "",
+            BirthLocalityId = Employee.BirthLocalityId?.ToString() ?? "",
+            AddressStreet    = Employee.AddressStreet,
+            AddressCountryId = Employee.CountryId?.ToString()   ?? "",
+            AddressCityId    = Employee.CityId?.ToString()      ?? "",
+            AddressLocalityId= Employee.LocalityId?.ToString()  ?? ""
+        };
+        _editingPersonal = true;
+        _personalError = null;
+    }
+
+    private async Task SavePersonal()
+    {
+        if (!await AllowedAsync(Permissions.EmployeesManage)) { _personalError = NoPermission; return; }
+        var emp = await DbContext.Employees.FindAsync(Employee.Id);
+        if (emp is null) return;
+
+        // Contacto: emails normalizados (también se usan para sugerir postulaciones por email)
+        var email = NormalizeEmail(_pe.Email);
+        var personalEmail = NormalizeEmail(_pe.PersonalEmail);
+        if (InvalidEmail(email) || InvalidEmail(personalEmail))
+        {
+            _personalError = "Revise el formato de los emails (ejemplo: nombre@empresa.com).";
+            return;
+        }
+        if (email is not null && await DbContext.Employees.AnyAsync(e => e.Id != emp.Id && e.TenantId == emp.TenantId && !e.IsDeleted && e.Email == email))
+        {
+            _personalError = "Ya existe otro legajo con ese email corporativo.";
+            return;
+        }
+        emp.Email           = email;
+        emp.PersonalEmail   = personalEmail;
+        emp.Phone           = string.IsNullOrWhiteSpace(_pe.Phone) ? null : _pe.Phone.Trim();
+        emp.NationalId      = _pe.NationalId;
+        emp.TaxId           = _pe.TaxId;
+        emp.BirthDate       = _pe.BirthDate;
+        emp.MaritalStatus   = _pe.MaritalStatus;
+        emp.Nationality     = _pe.Nationality;
+        emp.HasFamilyDependents = _pe.HasFamilyDependents;
+        emp.BirthCountryId  = Guid.TryParse(_pe.BirthCountryId,  out var bc)  ? bc  : null;
+        emp.BirthCityId     = Guid.TryParse(_pe.BirthCityId,     out var bci) ? bci : null;
+        emp.BirthLocalityId = Guid.TryParse(_pe.BirthLocalityId, out var bl)  ? bl  : null;
+        emp.AddressStreet   = _pe.AddressStreet;
+        emp.CountryId       = Guid.TryParse(_pe.AddressCountryId,  out var ac)  ? ac  : null;
+        emp.CityId          = Guid.TryParse(_pe.AddressCityId,     out var aci) ? aci : null;
+        emp.LocalityId      = Guid.TryParse(_pe.AddressLocalityId, out var al)  ? al  : null;
+        emp.UpdatedAt       = DateTimeOffset.UtcNow;
+
+        await DbContext.SaveChangesAsync();
+        _editingPersonal = false;
+        await ReloadAsync();
+    }
+
+    private static string? NormalizeEmail(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
+
+    private static bool InvalidEmail(string? value)
+        => value is not null && !System.Net.Mail.MailAddress.TryCreate(value, out _);
+
+    private void ResetBirthCity()      { _pe.BirthCityId = "";     _pe.BirthLocalityId = ""; }
+
+    private void ResetBirthLocality()  { _pe.BirthLocalityId = ""; }
+
+    private void ResetAddressCity()    { _pe.AddressCityId = "";    _pe.AddressLocalityId = ""; }
+
+    private void ResetAddressLocality(){ _pe.AddressLocalityId = ""; }
+
+    private string? GetCountryName(Guid? id)  => id.HasValue ? Countries.FirstOrDefault(c => c.Id == id)?.Name     : null;
+
+    private string? GetCityName(Guid? id)     => id.HasValue ? Cities.FirstOrDefault(c => c.Id == id)?.Name        : null;
+
+    private string? GetStateName(Guid? id)    => id.HasValue ? Cities.FirstOrDefault(c => c.Id == id)?.StateName   : null;
+
+    private string? GetLocalityName(Guid? id) => id.HasValue ? Localities.FirstOrDefault(l => l.Id == id)?.Name    : null;
+
+    private string? GetPostalCode(Guid? id)   => id.HasValue ? Localities.FirstOrDefault(l => l.Id == id)?.PostalCode : null;
+
+    private sealed class PersonalEdit
+    {
+        public string? Email { get; set; }
+        public string? PersonalEmail { get; set; }
+        public string? Phone { get; set; }
+        public string? NationalId { get; set; }
+        public string? TaxId { get; set; }
+        public DateOnly? BirthDate { get; set; }
+        public MaritalStatus? MaritalStatus { get; set; }
+        public string? Nationality { get; set; }
+        public bool HasFamilyDependents { get; set; }
+        // Lugar de nacimiento
+        public string BirthCountryId  { get; set; } = "";
+        public string BirthCityId     { get; set; } = "";
+        public string BirthLocalityId { get; set; } = "";
+        // Domicilio
+        public string? AddressStreet     { get; set; }
+        public string  AddressCountryId  { get; set; } = "";
+        public string  AddressCityId     { get; set; } = "";
+        public string  AddressLocalityId { get; set; } = "";
+    }
+}
