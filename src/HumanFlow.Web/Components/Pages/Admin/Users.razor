@@ -36,7 +36,7 @@ else
         <div class="d-flex flex-wrap gap-3 align-items-center">
             @if (_actor!.IsGlobalAdmin)
             {
-                <select class="form-select form-select-sm" style="width:auto" @bind="_tenantFilter" @bind:after="ReloadUsers">
+                <select class="form-select form-select-sm w-auto" @bind="_tenantFilter" @bind:after="ReloadUsers">
                     <option value="">Todos los tenants</option>
                     @foreach (var t in _tenants)
                     {

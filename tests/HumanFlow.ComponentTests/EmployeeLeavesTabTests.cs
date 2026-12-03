@@ -1,5 +1,6 @@
 using AngleSharp.Dom;
 using HumanFlow.Domain.Employees;
+using HumanFlow.Domain.Labor;
 using HumanFlow.Domain.Security;
 using HumanFlow.Web.Components.Pages.Employees.Tabs;
 using HumanFlow.Web.Data;
@@ -24,19 +25,27 @@ public sealed class EmployeeLeavesTabTests : ComponentTestBase
         return day;
     }
 
-    private IRenderedComponent<EmployeeLeavesTab> RenderFor(string country)
+    private IRenderedComponent<EmployeeLeavesTab> RenderFor(string country, EmployeeLeave? existing = null)
     {
         SignInWith(country, Permissions.EmployeesRead, Permissions.LeavesManage);
         var employee = new Employee
         {
             TenantId = TenantId, EmployeeNumber = "EMP-0001", FirstName = "Ana", LastName = "Prueba",
-            Status = EmployeeStatus.Active, HireDate = DateOnly.FromDateTime(DateTime.Today).AddYears(-3)
+            Status = existing is null ? EmployeeStatus.Active : EmployeeStatus.OnLeave,
+            HireDate = DateOnly.FromDateTime(DateTime.Today).AddYears(-3)
         };
         using (var db = NewDb())
         {
             db.Employees.Add(employee);
+            if (existing is not null)
+            {
+                existing.TenantId = TenantId;
+                existing.EmployeeId = employee.Id;
+                db.EmployeeLeaves.Add(existing);
+            }
             db.SaveChanges();
         }
+        List<EmployeeLeave> leaves = existing is null ? [] : [existing];
 
         EmployeeCalendar calendar;
         using (var db = NewDb()) calendar = WorkplaceCalendar.LoadAsync(db, TenantId, employee.Id).GetAwaiter().GetResult();
@@ -44,6 +53,7 @@ public sealed class EmployeeLeavesTabTests : ComponentTestBase
         var access = Access();
         return Render<EmployeeLeavesTab>(p => p
             .Add(x => x.Employee, employee)
+            .Add(x => x.Leaves, leaves)
             .Add(x => x.Access, access)
             .Add(x => x.Calendar, calendar)
             .Add(x => x.EmploymentStart, employee.HireDate)
@@ -113,6 +123,17 @@ public sealed class EmployeeLeavesTabTests : ComponentTestBase
         Assert.Contains("Acuerdo de partes por cierre de planta", leave.ComplianceNote);
         Assert.Contains(MondayWarning, leave.ComplianceNote);
         Assert.Empty(cut.FindAll(".hf-alert-warning"));
+    }
+
+    [Fact]
+    public void a_leave_in_progress_shows_calendar_and_business_days_so_far()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var start = today.AddDays(-10);
+        var cut = RenderFor("UY", new EmployeeLeave { Type = LeaveType.Sickness, StartDate = start });
+
+        var businessDays = ArgentinaLct.CountWorkingDays(start, today, ArgentinaLct.NoHolidays);
+        Assert.Contains($"10 días corridos · {businessDays} días hábiles (en curso)", cut.Find("tbody").TextContent);
     }
 
     [Fact]

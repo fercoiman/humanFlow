@@ -30,11 +30,14 @@ namespace HumanFlow.Web.Data.Migrations
                 maxLength: 100,
                 nullable: true);
 
-            // Los feriados existentes toman el país de su tenant. RLS: StartupInitializer migra con
-            // DisableTenantFilter (HF_Bypass=1, solo lectura en la sesión); sin bypass, queda el default 'AR'.
+            // Los feriados existentes toman el país de su tenant. RLS ocultaría las filas si la sesión no trae
+            // bypass (p. ej. dotnet ef database update): la política se apaga solo durante el UPDATE, dentro de
+            // la transacción de la migración (si algo falla, vuelve a quedar encendida).
             migrationBuilder.Sql(@"
+ALTER SECURITY POLICY rls.TenantIsolation WITH (STATE = OFF);
 UPDATE h SET CountryCode = ISNULL(NULLIF(t.CountryCode, ''), 'AR')
-FROM dbo.Holidays h JOIN dbo.Tenants t ON t.Id = h.TenantId;");
+FROM dbo.Holidays h JOIN dbo.Tenants t ON t.Id = h.TenantId;
+ALTER SECURITY POLICY rls.TenantIsolation WITH (STATE = ON);");
 
             migrationBuilder.CreateTable(
                 name: "WorkLocations",

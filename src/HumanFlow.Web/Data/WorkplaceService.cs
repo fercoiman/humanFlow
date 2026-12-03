@@ -26,6 +26,10 @@ public static class WorkplaceService
 {
     public const string NoWorkplace = "sin asignar";
 
+    /// <summary>Valida los datos de un lugar de trabajo sin guardar (p. ej. antes de crear el legajo). Null si son válidos.</summary>
+    public static async Task<string?> ValidateAsync(ApplicationDbContext db, Guid tenantId, WorkplaceInput input)
+        => Validate(input, await LocationsAsync(db, tenantId));
+
     /// <summary>Registra un nuevo lugar de trabajo. Devuelve null si se guardó o el mensaje de error.</summary>
     public static async Task<string?> ChangeAsync(ApplicationDbContext db, Guid tenantId, Guid employeeId,
         WorkplaceInput input, string? overrideReason)
@@ -147,7 +151,8 @@ public static class WorkplaceService
     private static string? Validate(WorkplaceInput input, IReadOnlyDictionary<Guid, WorkLocation> locations,
         IReadOnlyCollection<Guid?>? keepLocations = null)
     {
-        bool Usable(Guid? id) => id is { } x && locations.TryGetValue(x, out var l)
+        // Una sede borrada nunca se puede elegir; una inactiva solo si ya estaba asignada
+        bool Usable(Guid? id) => id is { } x && locations.TryGetValue(x, out var l) && !l.IsDeleted
                                  && (l.IsActive || keepLocations?.Contains(x) == true);
         if (input.StartDate == default) return "La fecha desde es obligatoria.";
         if (input.Mode == WorkMode.OnSite)

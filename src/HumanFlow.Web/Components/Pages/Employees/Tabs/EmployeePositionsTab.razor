@@ -14,7 +14,7 @@
 
     @if (Positions.Count == 0 && !_showPosForm)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+        <div class="hf-section-body text-muted hf-text-body">
             Sin historial de puestos registrado.
         </div>
     }
@@ -30,7 +30,7 @@
                 <div class="hf-timeline-body">
                     <div class="hf-timeline-title">
                         @GetPositionTitle(pos.JobPositionId)
-                        @if (isCurrent) { <span class="hf-badge hf-badge-success" style="margin-left:.5rem;font-size:.625rem">Actual</span> }
+                        @if (isCurrent) { <span class="hf-badge hf-badge-success ms-2 hf-text-xs">Actual</span> }
                     </div>
                     <div class="hf-timeline-sub">
                         @GetUnitName(pos.OrganizationUnitId)
@@ -42,11 +42,11 @@
                     <div class="hf-timeline-dates">
                         @pos.StartDate.ToString("dd/MM/yyyy") —
                         @(pos.EndDate.HasValue ? pos.EndDate.Value.ToString("dd/MM/yyyy") : "Presente")
-                        · <span class="hf-badge hf-badge-neutral" style="font-size:.625rem">@EmployeeLabels.PositionReason(pos.Reason)</span>
+                        · <span class="hf-badge hf-badge-neutral hf-text-xs">@EmployeeLabels.PositionReason(pos.Reason)</span>
                     </div>
                     @if (!string.IsNullOrEmpty(pos.Notes))
                     {
-                        <div style="font-size:.8125rem;color:var(--color-foreground-muted);margin-top:.25rem;font-style:italic">
+                        <div class="hf-text-sm text-muted mt-1 fst-italic">
                             @pos.Notes
                         </div>
                     }
@@ -91,7 +91,7 @@
                     </select>
                 </div>
                 <div>
-                    <label class="hf-field-label form-label">Fecha de inicio <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Fecha de inicio <span class="text-danger">*</span></label>
                     <HfInputDate TValue="DateOnly" @bind-Value="_pf.StartDate" class="form-control form-control-sm" />
                 </div>
                 <div>

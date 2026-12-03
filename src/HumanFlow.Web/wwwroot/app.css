@@ -20,8 +20,8 @@
   --color-foreground:       #0F172A;
   --color-foreground-muted: #64748B;
   --color-foreground-subtle:#94A3B8;
-  --color-muted:            #F1F5FD;
-  --color-border:           #E4ECFC;
+  --color-muted:            #F1F5F9;
+  --color-border:           #E2E8F0;
   --color-border-strong:    #CBD5E1;
   --color-destructive:      #DC2626;
   --color-destructive-light:#FEF2F2;
@@ -1062,3 +1062,221 @@ a, .btn-link {
 }
 
 .darker-border-checkbox.form-check-input { border-color: var(--color-border-strong); }
+
+/* ═══════════════════════════════════════════════════════
+   Componentes unificados (dirección "Refinado", 2026-12)
+   Las pantallas usan clases de Bootstrap y propias: acá ambas
+   se ven igual. Un solo sistema de botones, pestañas, tablas,
+   alertas y estados para toda la app.
+═══════════════════════════════════════════════════════ */
+
+/* ─── Botones: tres tamaños, cuatro variantes ─────────
+   primario (azul)  · secundario (blanco con borde)
+   peligro (rojo)   · peligro suave (texto rojo con borde)  */
+.btn, .btn-hf-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 36px;
+  padding: 0 .875rem;
+  font-family: var(--font-family);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: background var(--transition), border-color var(--transition), color var(--transition), box-shadow var(--transition);
+}
+.btn-sm, .btn.btn-sm { min-height: 32px; padding: 0 .75rem; font-size: .8125rem; border-radius: var(--radius-md); }
+.btn-xs, .btn.btn-xs { min-height: 28px; padding: 0 .625rem; font-size: .75rem; border-radius: 6px; }
+
+/* Primario: también "Guardar" (antes verde en algunas pantallas) */
+.btn-primary, .btn.btn-primary,
+.btn-success, .btn.btn-success {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.btn-primary:hover, .btn.btn-primary:hover,
+.btn-success:hover, .btn.btn-success:hover,
+.btn-success:active, .btn-primary:active {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  color: var(--color-on-primary);
+}
+
+/* Secundario */
+.btn-hf-secondary,
+.btn-outline-secondary, .btn.btn-outline-secondary,
+.btn-outline-primary, .btn.btn-outline-primary,
+.btn-secondary, .btn.btn-secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-foreground);
+}
+.btn-outline-primary, .btn.btn-outline-primary { color: var(--color-primary-hover); }
+.btn-hf-secondary:hover,
+.btn-outline-secondary:hover, .btn.btn-outline-secondary:hover,
+.btn-outline-primary:hover, .btn.btn-outline-primary:hover,
+.btn-secondary:hover, .btn.btn-secondary:hover {
+  background: var(--color-muted);
+  border-color: var(--color-border-strong);
+  color: var(--color-foreground);
+}
+
+/* Peligro: confirmar una acción destructiva */
+.btn-danger, .btn.btn-danger {
+  background: var(--color-destructive);
+  border-color: var(--color-destructive);
+  color: #FFFFFF;
+}
+.btn-danger:hover, .btn.btn-danger:hover { background: #B91C1C; border-color: #B91C1C; color: #FFFFFF; }
+
+/* Peligro suave: iniciar una acción destructiva (borrar, desvincular) */
+.btn-outline-danger, .btn.btn-outline-danger {
+  background: var(--color-surface);
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+.btn-outline-danger:hover, .btn.btn-outline-danger:hover {
+  background: var(--color-destructive-light);
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+
+/* Advertencia: "Registrar igual" a pesar de la ley */
+.btn-warning, .btn.btn-warning {
+  background: #FEF3C7;
+  border-color: #FCD34D;
+  color: #78350F;
+}
+.btn-warning:hover, .btn.btn-warning:hover { background: #FDE68A; border-color: #F59E0B; color: #78350F; }
+
+.btn:disabled, .btn.disabled, .btn-hf-secondary:disabled { opacity: .55; }
+.btn-hf-secondary:focus-visible, .btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-primary-light), 0 0 0 1px var(--color-primary);
+}
+
+/* ─── Pestañas: una sola apariencia ─────────────────── */
+.hf-tab-bar {
+  display: flex;
+  border-bottom: 1px solid var(--color-border);
+  gap: .125rem;
+  margin-bottom: 1.5rem;
+  overflow-x: auto;
+}
+.nav-tabs {
+  border-bottom: 1px solid var(--color-border);
+  gap: .125rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.nav-tabs .nav-link {
+  padding: .625rem 1rem;
+  font-family: var(--font-family);
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--color-foreground-muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+.nav-tabs .nav-link:hover { color: var(--color-foreground); border-color: transparent; }
+.nav-tabs .nav-link.active {
+  color: var(--color-primary);
+  background: none;
+  border-bottom-color: var(--color-primary);
+}
+
+/* ─── Tablas de Bootstrap con el estilo de .hf-table ── */
+.table {
+  --bs-table-bg: var(--color-surface);
+  --bs-table-hover-bg: var(--color-muted);
+  --bs-table-border-color: var(--color-border);
+  font-size: .875rem;
+  color: var(--color-foreground);
+}
+.table > :not(caption) > * > * { padding: .625rem .875rem; vertical-align: middle; }
+.table > thead > tr > th,
+.table-light th {
+  --bs-table-bg: var(--color-muted);
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--color-foreground-muted);
+  white-space: nowrap;
+}
+.table-light { --bs-table-border-color: var(--color-border); }
+.table-warning { --bs-table-bg: var(--color-primary-light); --bs-table-border-color: var(--color-border); }
+.hf-table-code { white-space: nowrap; }
+
+/* ─── Estados: pastillas con texto legible ──────────── */
+.hf-badge {
+  font-size: .75rem;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: .125rem .625rem;
+  border: none;
+}
+.hf-badge-primary { background: #DBEAFE; color: #1E40AF; border: none; }
+.hf-badge-success { background: #DCFCE7; color: #166534; border: none; }
+.hf-badge-warning { background: #FEF3C7; color: #92400E; border: none; }
+.hf-badge-danger  { background: #FEE2E2; color: #991B1B; border: none; }
+.hf-badge-neutral { background: #F1F5F9; color: #334155; border: none; }
+.hf-badge-info    { background: #CFFAFE; color: #155E75; border: none; }
+.hf-badge-purple  { background: #EDE9FE; color: #5B21B6; border: none; }
+.badge { font-family: var(--font-family); font-weight: 600; border-radius: 100px; padding: .25em .625em; }
+
+/* ─── Alertas de Bootstrap con el estilo propio ─────── */
+.alert {
+  font-size: .875rem;
+  border-radius: var(--radius-md);
+  padding: .75rem 1rem;
+}
+.alert-success { background: var(--color-success-light); border-color: #A7F3D0; color: #065F46; }
+.alert-danger  { background: var(--color-destructive-light); border-color: #FECACA; color: #991B1B; }
+.alert-warning { background: var(--color-warning-light); border-color: #FDE68A; color: #92400E; }
+.alert-info    { background: #EFF6FF; border-color: var(--color-primary-border); color: #1E40AF; }
+.hf-alert-error { color: #991B1B; }
+
+/* ─── Formularios ───────────────────────────────────── */
+.form-control, .form-select { min-height: 36px; }
+.form-control-sm, .form-select-sm { min-height: 32px; font-size: .8125rem; border-radius: var(--radius-md); }
+.form-label, .hf-field-label { color: #334155; }
+.form-check-input:checked { background-color: var(--color-primary); border-color: var(--color-primary); }
+.text-muted { color: var(--color-foreground-muted) !important; }
+.text-danger { color: #B91C1C !important; }
+
+/* ─── Escala de texto y utilidades propias ─────────────
+   Reemplazan los estilos escritos a mano en las pantallas. El resto del
+   espaciado y layout usa las utilidades de Bootstrap (mb-3, d-flex, gap-2…). */
+.hf-text-md   { font-size: 1rem !important; }
+.hf-text-body { font-size: .875rem !important; }
+.hf-text-sm   { font-size: .8125rem !important; }
+.hf-text-xs   { font-size: .75rem !important; }
+.hf-text-warning { color: #B45309 !important; }
+.hf-tracking-wide { letter-spacing: .05em !important; }
+.hf-pre-wrap  { white-space: pre-wrap !important; }
+.hf-pre-line  { white-space: pre-line !important; }
+.hf-faded     { opacity: .4 !important; }
+.hf-mt-075 { margin-top: .75rem !important; }
+.hf-mb-075 { margin-bottom: .75rem !important; }
+.hf-ms-075 { margin-left: .75rem !important; }
+.hf-mt-125 { margin-top: 1.25rem !important; }
+.hf-pt-125 { padding-top: 1.25rem !important; }
+.hf-gap-075 { gap: .75rem !important; }
+
+/* Formulario de alta en línea: tarjeta blanca, sin franja de color */
+.hf-add-form {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}

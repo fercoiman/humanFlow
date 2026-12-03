@@ -49,6 +49,34 @@ public sealed class WorkplaceServiceTests
     }
 
     [Fact]
+    public async Task change_rejects_a_deleted_location()
+    {
+        // Formulario abierto con una sede que otro usuario borró mientras tanto
+        var c = await Setup();
+        c.BuenosAires.IsDeleted = true;
+        await c.Db.SaveChangesAsync();
+
+        var error = await WorkplaceService.ChangeAsync(c.Db, c.Tenant, c.Employee, OnSite(c.BuenosAires, D(2024, 1, 15)), null);
+
+        Assert.Equal("Elija una sede activa.", error);
+        Assert.Empty(Periods(c));
+    }
+
+    [Fact]
+    public async Task validate_checks_the_workplace_before_the_employee_exists()
+    {
+        // El alta valida el lugar antes de crear el legajo, para no dejar un legajo a medias
+        var c = await Setup();
+        c.Montevideo.IsActive = false;
+        await c.Db.SaveChangesAsync();
+
+        Assert.Null(await WorkplaceService.ValidateAsync(c.Db, c.Tenant, OnSite(c.BuenosAires, D(2026, 1, 5))));
+        Assert.Equal("Elija una sede activa.", await WorkplaceService.ValidateAsync(c.Db, c.Tenant, OnSite(c.Montevideo, D(2026, 1, 5))));
+        Assert.Equal("Indique el país desde el que trabaja.", await WorkplaceService.ValidateAsync(c.Db, c.Tenant,
+            new WorkplaceInput(D(2026, 1, 5), WorkMode.Remote, null, null, null, null, HolidaySource.Own, null, null)));
+    }
+
+    [Fact]
     public void first_assignment_has_no_art66_warning()
         => Assert.Empty(WorkplaceRules.ChangeWarnings("AR", isFirstAssignment: true));
 

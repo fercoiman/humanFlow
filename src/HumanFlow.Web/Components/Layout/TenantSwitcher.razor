@@ -12,7 +12,7 @@
 @if (_actor is not null)
 {
     <div class="hf-tenant-switcher" style="padding:.5rem .75rem .75rem">
-        <div style="font-size:.6875rem;text-transform:uppercase;letter-spacing:.05em;color:var(--color-foreground-muted)">Tenant</div>
+        <div class="hf-text-xs text-uppercase hf-tracking-wide text-muted">Tenant</div>
         @if (_actor.IsGlobalAdmin && _tenants.Count > 1)
         {
             <select class="form-select form-select-sm" aria-label="Tenant de trabajo"
@@ -25,7 +25,7 @@
         }
         else
         {
-            <div style="font-weight:600;font-size:.875rem">@_tenants.FirstOrDefault(t => t.Id == _actor.TenantId)?.Name</div>
+            <div class="fw-semibold hf-text-body">@_tenants.FirstOrDefault(t => t.Id == _actor.TenantId)?.Name</div>
         }
     </div>
 }

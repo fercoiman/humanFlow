@@ -14,7 +14,7 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 @if (_loading)
@@ -31,7 +31,7 @@ else
             <p class="hf-page-subtitle">HumanFlow</p>
             <h1 class="hf-page-title">Contactos</h1>
         </div>
-        <div style="display:flex;align-items:center;gap:.75rem">
+        <div class="d-flex align-items-center hf-gap-075">
             <span class="hf-badge hf-badge-primary">@_contacts.Count contactos</span>
             @if (!_showCreateForm)
             {
@@ -46,7 +46,7 @@ else
     @* ── Formulario de alta ── *@
     @if (_showCreateForm)
     {
-        <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-section mb-4">
             <div class="hf-add-form">
                 <p class="hf-add-form-title">Nuevo contacto</p>
                 @FormFields(_createForm)
@@ -59,24 +59,23 @@ else
     }
 
     @* ── Filtros ── *@
-    <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap">
+    <div class="d-flex align-items-center hf-gap-075 mb-3 flex-wrap">
         <input class="form-control form-control-sm" style="max-width:220px"
                placeholder="Buscar por nombre u organización..."
                @bind="_search" @bind:event="oninput" />
-        <div style="display:flex;gap:.375rem">
+        <div class="d-flex gap-1">
             @foreach (var (label, val) in KindFilters)
             {
                 var v = val;
-                <button class="@(_kindFilter == v ? "btn btn-primary btn-sm" : "btn-hf-secondary")"
-                        style="font-size:.75rem;padding:.25rem .75rem"
+                <button class="@(_kindFilter == v ? "btn btn-primary btn-xs" : "btn-hf-secondary btn-xs")"
                         @onclick="() => _kindFilter = v">
                     @label
                 </button>
             }
         </div>
-        <div style="display:flex;align-items:center;gap:.375rem">
+        <div class="d-flex align-items-center gap-1">
             <input type="checkbox" id="chkInactive" class="form-check-input" @bind="_showInactive" />
-            <label for="chkInactive" style="font-size:.8125rem;color:var(--color-foreground-muted);margin:0">
+            <label class="hf-text-sm text-muted m-0" for="chkInactive">
                 Mostrar inactivos
             </label>
         </div>
@@ -86,7 +85,7 @@ else
     <div class="hf-section">
         @if (FilteredContacts.Count == 0)
         {
-            <div class="hf-section-body" style="padding:3rem;text-align:center;color:var(--color-foreground-muted)">
+            <div class="hf-section-body p-5 text-center text-muted">
                 @(_contacts.Count == 0
                     ? "No hay contactos. Creá el primero con el botón de arriba."
                     : "Ningún contacto coincide con los filtros aplicados.")
@@ -115,11 +114,11 @@ else
                             @if (!isEditing)
                             {
                                 <tr>
-                                    <td style="font-weight:600">@contact.DisplayName</td>
+                                    <td class="fw-semibold">@contact.DisplayName</td>
                                     <td><span class="@KindClass(contact.Kind)">@KindLabel(contact.Kind)</span></td>
-                                    <td style="color:var(--color-foreground-muted)">@TypeLabel(contact.Type)</td>
-                                    <td style="color:var(--color-foreground-muted)">@(contact.OrganizationName ?? "—")</td>
-                                    <td style="color:var(--color-foreground-muted)">
+                                    <td class="text-muted">@TypeLabel(contact.Type)</td>
+                                    <td class="text-muted">@(contact.OrganizationName ?? "—")</td>
+                                    <td class="text-muted">
                                         @if (!string.IsNullOrEmpty(contact.Email))
                                         {
                                             <a href="mailto:@contact.Email" style="color:inherit">@contact.Email</a>
@@ -129,25 +128,23 @@ else
                                             <span>—</span>
                                         }
                                     </td>
-                                    <td style="color:var(--color-foreground-muted)">@(contact.Phone ?? "—")</td>
+                                    <td class="text-muted">@(contact.Phone ?? "—")</td>
                                     <td>
                                         <span class="@(contact.IsActive ? "hf-badge hf-badge-success" : "hf-badge hf-badge-neutral")">
                                             @(contact.IsActive ? "Activo" : "Inactivo")
                                         </span>
                                     </td>
-                                    <td style="text-align:right;white-space:nowrap">
+                                    <td class="text-end text-nowrap">
                                         @if (Can(Permissions.ContactsManage))
                                         {
-                                            <button class="btn-hf-secondary"
-                                                    style="padding:.25rem .625rem;font-size:.75rem;margin-right:.25rem"
+                                            <button class="btn-hf-secondary btn-xs me-1"
                                                     @onclick="() => StartEdit(contact)">
                                                 Editar
                                             </button>
                                         }
                                         @if (Can(Permissions.ContactsManage))
                                         {
-                                            <button class="btn-hf-secondary"
-                                                    style="padding:.25rem .625rem;font-size:.75rem;color:var(--color-destructive)"
+                                            <button class="btn btn-outline-danger btn-xs"
                                                     @onclick="() => _confirmDelete = contact">
                                                 Eliminar
                                             </button>
@@ -158,7 +155,7 @@ else
                             else
                             {
                                 <tr>
-                                    <td colspan="8" style="padding:0">
+                                    <td class="p-0" colspan="8">
                                         <div class="hf-add-form" style="margin:.75rem">
                                             <p class="hf-add-form-title">Editar contacto</p>
                                             @FormFields(_editForm)
@@ -180,14 +177,14 @@ else
     @* ── Confirmar eliminación ── *@
     @if (_confirmDelete is not null)
     {
-        <div style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000">
+        <div class="d-flex align-items-center justify-content-center" style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000">
             <div style="background:var(--color-surface);border-radius:.75rem;padding:1.75rem;max-width:380px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.3)">
-                <h3 style="margin:0 0 .5rem;font-size:1rem;font-weight:700">Eliminar contacto</h3>
-                <p style="margin:0 0 1.25rem;color:var(--color-foreground-muted);font-size:.875rem">
+                <h3 class="hf-text-md fw-bold" style="margin:0 0 .5rem">Eliminar contacto</h3>
+                <p class="text-muted hf-text-body" style="margin:0 0 1.25rem">
                     ¿Confirmar la eliminación de <strong>@_confirmDelete.DisplayName</strong>?
                     Esta acción no puede deshacerse desde la interfaz.
                 </p>
-                <div style="display:flex;gap:.75rem;justify-content:flex-end">
+                <div class="d-flex hf-gap-075 justify-content-end">
                     <button class="btn-hf-secondary" @onclick="() => _confirmDelete = null">Cancelar</button>
                     <button class="btn btn-danger btn-sm" @onclick="ExecuteDelete">Eliminar</button>
                 </div>
@@ -412,7 +409,7 @@ else
         <div class="hf-form-grid">
             <div class="hf-form-grid-full">
                 <label class="hf-field-label form-label">
-                    Nombre completo / Razón social <span style="color:var(--color-destructive)">*</span>
+                    Nombre completo / Razón social <span class="text-danger">*</span>
                 </label>
                 <input class="form-control form-control-sm @(_errors.ContainsKey("DisplayName") ? "is-invalid" : "")"
                        value="@f.DisplayName"
@@ -483,11 +480,11 @@ else
                           @bind="f.Notes"></textarea>
             </div>
 
-            <div style="display:flex;align-items:center;gap:.5rem">
+            <div class="d-flex align-items-center gap-2">
                 <input type="checkbox" id="chkActive_@f.GetHashCode()" class="form-check-input"
                        checked="@f.IsActive"
                        @onchange="e => f.IsActive = (bool)(e.Value ?? true)" />
-                <label for="chkActive_@f.GetHashCode()" class="hf-field-label" style="margin:0">
+                <label for="chkActive_@f.GetHashCode()" class="hf-field-label m-0">
                     Contacto activo
                 </label>
             </div>

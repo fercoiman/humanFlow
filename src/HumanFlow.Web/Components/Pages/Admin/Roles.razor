@@ -28,7 +28,7 @@ else
         <div class="d-flex gap-2 align-items-center">
             @if (_actor!.IsGlobalAdmin)
             {
-                <select class="form-select form-select-sm" style="width:auto" @bind="_tenantId" @bind:after="ReloadRoles">
+                <select class="form-select form-select-sm w-auto" @bind="_tenantId" @bind:after="ReloadRoles">
                     @foreach (var t in _tenants)
                     {
                         <option value="@t.Id">@t.Name</option>

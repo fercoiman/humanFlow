@@ -19,7 +19,7 @@
         <p class="hf-page-subtitle"><a href="employees">← Legajos</a></p>
         <h1 class="hf-page-title">Importar legajos</h1>
     </div>
-    <div style="display:flex;gap:.5rem;align-items:center">
+    <div class="d-flex gap-2 align-items-center">
         @foreach (var (step, label) in Steps)
         {
             <span class="hf-badge @(_step == step ? "hf-badge-primary" : _step > step ? "hf-badge-success" : "hf-badge-neutral")">@((int)step + 1). @label</span>
@@ -29,26 +29,26 @@
 
 @if (_error is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_error</div>
+    <div class="hf-alert-error mb-3">@_error</div>
 }
 
 @if (_step == ImportStep.Upload)
 {
-    <div class="hf-section" style="margin-bottom:1.5rem">
+    <div class="hf-section mb-4">
         <div class="hf-add-form">
             <p class="hf-add-form-title">Subir la planilla</p>
-            <ol style="font-size:.875rem;margin:0 0 1rem 1.1rem;padding:0">
+            <ol class="hf-text-body p-0" style="margin:0 0 1rem 1.1rem">
                 <li>Descargue la plantilla, complete una fila por empleado y borre la fila de ejemplo.</li>
                 <li>Suba el archivo en formato Excel (.xlsx) o CSV, de hasta @(SpreadsheetReader.MaxFileBytes / 1024 / 1024) MB y @EmployeeImport.MaxRows filas.</li>
                 <li>Revise las columnas y la vista previa: nada se guarda hasta confirmar, y se importa todo o nada.</li>
             </ol>
-            <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+            <div class="d-flex gap-3 align-items-center flex-wrap">
                 <a class="btn-hf-secondary" href="@TemplateDataUri" download="plantilla-legajos.xlsx">Descargar plantilla (.xlsx)</a>
                 <InputFile OnChange="OnFileSelected" accept=".xlsx,.csv" class="form-control form-control-sm" style="max-width:360px" />
             </div>
             @if (_reading)
             {
-                <div style="margin-top:.75rem;font-size:.875rem;color:var(--color-foreground-muted)">Leyendo el archivo…</div>
+                <div class="hf-mt-075 hf-text-body text-muted">Leyendo el archivo…</div>
             }
         </div>
     </div>
@@ -56,20 +56,20 @@
 
 @if (_step == ImportStep.Map && _data is not null)
 {
-    <div class="hf-section" style="margin-bottom:1.5rem">
+    <div class="hf-section mb-4">
         <div class="hf-add-form">
             <p class="hf-add-form-title">Columnas de «@_fileName»</p>
-            <p style="font-size:.875rem;color:var(--color-foreground-muted);margin-bottom:.75rem">
+            <p class="hf-text-body text-muted hf-mb-075">
                 Se leyeron @_data.Rows.Count fila(s). Indique qué columna del archivo corresponde a cada dato; las que coinciden por nombre ya están elegidas.
             </p>
-            <table class="table table-sm align-middle" style="font-size:.875rem">
+            <table class="table table-sm align-middle hf-text-body">
                 <thead class="table-light"><tr><th>Dato del legajo</th><th>Columna del archivo</th><th>Ejemplo del archivo</th></tr></thead>
                 <tbody>
                     @foreach (var f in EmployeeImport.Fields)
                     {
                         var col = _mapping.GetValueOrDefault(f.Field, -1);
                         <tr>
-                            <td>@f.Header@(f.Required ? " *" : "")<div class="text-muted" style="font-size:.75rem">@f.Help</div></td>
+                            <td>@f.Header@(f.Required ? " *" : "")<div class="text-muted hf-text-xs">@f.Help</div></td>
                             <td>
                                 <select class="form-select form-select-sm" value="@col" @onchange="e => SetMapping(f.Field, e.Value)">
                                     <option value="-1">— No importar —</option>
@@ -82,7 +82,7 @@
                             <td class="text-muted">
                                 @if (Sample(col) is { } sample)
                                 {
-                                    @sample.Value<span style="font-size:.75rem"> · fila @sample.RowNumber</span>
+                                    @sample.Value<span class="hf-text-xs"> · fila @sample.RowNumber</span>
                                 }
                             </td>
                         </tr>
@@ -90,7 +90,7 @@
                 </tbody>
             </table>
             @Options()
-            <div class="hf-form-actions" style="margin-top:1rem">
+            <div class="hf-form-actions mt-3">
                 <button class="btn btn-primary btn-sm" @onclick="Validate">Validar</button>
                 <button class="btn-hf-secondary" @onclick="Restart">Subir otro archivo</button>
             </div>
@@ -100,10 +100,10 @@
 
 @if (_step == ImportStep.Preview && _preview is not null)
 {
-    <div class="hf-section" style="margin-bottom:1.5rem">
+    <div class="hf-section mb-4">
         <div class="hf-add-form">
             <p class="hf-add-form-title">Vista previa de «@_fileName»</p>
-            <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem">
+            <div class="d-flex gap-2 flex-wrap hf-mb-075">
                 <span class="hf-badge hf-badge-success">@_preview.Count(ImportAction.Create) alta(s)</span>
                 <span class="hf-badge hf-badge-info">@_preview.Count(ImportAction.Update) actualización(es)</span>
                 <span class="hf-badge hf-badge-neutral">@_preview.Count(ImportAction.Skip) omitida(s)</span>
@@ -111,7 +111,7 @@
             </div>
             @if (_preview.NewJobPositions.Count > 0 || _preview.NewOrganizationUnits.Count > 0)
             {
-                <div class="hf-alert-warning" style="margin-bottom:.75rem">
+                <div class="hf-alert-warning hf-mb-075">
                     <strong>Datos maestros nuevos que se crearán</strong>
                     <ul>
                         @if (_preview.NewJobPositions.Count > 0) { <li>Puestos: @string.Join(", ", _preview.NewJobPositions)</li> }
@@ -122,7 +122,7 @@
             @Options()
 
             <div style="margin:.75rem 0">
-                <label class="form-check-label" style="font-size:.875rem">
+                <label class="form-check-label hf-text-body">
                     <input type="checkbox" class="form-check-input" @bind="_onlyIssues" /> Mostrar solo filas con errores o advertencias
                 </label>
             </div>
@@ -133,7 +133,7 @@
                     .ToList();
             }
             <div class="hf-table-wrapper">
-                <table class="hf-table" style="font-size:.8125rem">
+                <table class="hf-table hf-text-sm">
                     <thead>
                         <tr><th>Fila</th><th>Acción</th><th>Legajo</th><th>Apellido y nombre</th><th>Email</th><th>Ingreso</th><th>Puesto / Área</th><th>Observaciones</th></tr>
                     </thead>
@@ -149,8 +149,8 @@
                                 <td>@r.Values.HireDate?.ToString("dd/MM/yyyy")</td>
                                 <td>@string.Join(" / ", new[] { r.Values.JobPosition, r.Values.OrganizationUnit }.Where(x => x is not null))</td>
                                 <td>
-                                    @foreach (var e in r.Errors) { <div style="color:var(--color-destructive)">@e</div> }
-                                    @foreach (var w in r.Warnings) { <div style="color:var(--color-warning)">@w</div> }
+                                    @foreach (var e in r.Errors) { <div class="text-danger">@e</div> }
+                                    @foreach (var w in r.Warnings) { <div class="hf-text-warning">@w</div> }
                                 </td>
                             </tr>
                         }
@@ -159,20 +159,20 @@
             </div>
             @if (shown.Count > MaxPreviewRows)
             {
-                <div class="text-muted small" style="margin-top:.5rem">Se muestran las primeras @MaxPreviewRows de @shown.Count filas.</div>
+                <div class="text-muted small mt-2">Se muestran las primeras @MaxPreviewRows de @shown.Count filas.</div>
             }
 
             @if (_preview.Count(ImportAction.Error) > 0)
             {
-                <div class="hf-alert-error" style="margin-top:1rem">
+                <div class="hf-alert-error mt-3">
                     Hay @_preview.Count(ImportAction.Error) fila(s) con errores. Corríjalas en el archivo y vuelva a subirlo: la importación se aplica completa o no se aplica.
                 </div>
             }
             else if (!_preview.CanImport)
             {
-                <div class="hf-alert-warning" style="margin-top:1rem">No hay filas para importar.</div>
+                <div class="hf-alert-warning mt-3">No hay filas para importar.</div>
             }
-            <div class="hf-form-actions" style="margin-top:1rem">
+            <div class="hf-form-actions mt-3">
                 <button class="btn btn-primary btn-sm" disabled="@(!_preview.CanImport || _importing)" @onclick="Import">
                     @(_importing ? "Importando…" : $"Importar {_preview.Count(ImportAction.Create) + _preview.Count(ImportAction.Update)} legajo(s)")
                 </button>
@@ -185,10 +185,10 @@
 
 @if (_step == ImportStep.Done && _result is not null)
 {
-    <div class="hf-section" style="margin-bottom:1.5rem">
+    <div class="hf-section mb-4">
         <div class="hf-add-form">
             <p class="hf-add-form-title">Importación terminada</p>
-            <ul style="font-size:.875rem">
+            <ul class="hf-text-body">
                 <li>@_result.Created legajo(s) creado(s)</li>
                 <li>@_result.Updated legajo(s) actualizado(s)</li>
                 <li>@_result.Skipped fila(s) omitida(s)</li>
@@ -209,12 +209,12 @@
     <div class="hf-section-header"><h2 class="hf-section-title">Últimas importaciones</h2></div>
     @if (_batches.Count == 0)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Todavía no se importaron legajos.</div>
+        <div class="hf-section-body text-muted hf-text-body">Todavía no se importaron legajos.</div>
     }
     else
     {
         <div class="hf-table-wrapper">
-            <table class="hf-table" style="font-size:.875rem">
+            <table class="hf-table hf-text-body">
                 <thead><tr><th>Fecha</th><th>Archivo</th><th>Usuario</th><th>Filas</th><th>Altas</th><th>Actualizados</th><th>Omitidas</th></tr></thead>
                 <tbody>
                     @foreach (var b in _batches)
@@ -268,7 +268,7 @@
             .Where(b => b.TenantId == _tenantId && !b.IsDeleted)
             .OrderByDescending(b => b.CreatedAt).Take(10).ToListAsync();
 
-    private RenderFragment Options() => @<div style="display:flex;gap:2rem;flex-wrap:wrap;font-size:.875rem;margin-top:.5rem">
+    private RenderFragment Options() => @<div class="d-flex flex-wrap hf-text-body mt-2" style="gap:2rem">
         <div>
             <strong>Si el legajo ya existe</strong> (mismo número de legajo o email corporativo)
             <div class="form-check">

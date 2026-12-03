@@ -22,7 +22,7 @@
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
                 <div>
                     <div class="text-muted small mb-1">Sueldo actual — desde @current.EffectiveDate.ToString("dd/MM/yyyy")</div>
-                    <div style="font-size:1.35rem;font-weight:700">
+                    <div class="fw-bold" style="font-size:1.35rem">
                         @(current.IsUSD ? $"USD {current.GrossAmount:N2}" : $"$ {current.GrossAmountARS:N0}")
                     </div>
                     <div class="text-muted small mt-1">
@@ -116,7 +116,7 @@
     @* Historial *@
     @if (Salaries.Count == 0 && !_showSalaryForm)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+        <div class="hf-section-body text-muted hf-text-body">
             Sin historial de compensaciones registrado.
         </div>
     }
@@ -140,16 +140,16 @@
                     {
                         <tr>
                             <td><span class="hf-table-code">@s.EffectiveDate.ToString("dd/MM/yyyy")</span></td>
-                            <td style="font-weight:600">
+                            <td class="fw-semibold">
                                 @(s.IsUSD ? $"USD {s.GrossAmount:N2}" : $"$ {s.GrossAmountARS:N0}")
                             </td>
-                            <td style="color:var(--color-foreground-muted)">USD @s.GrossAmountUSD.ToString("N2")</td>
-                            <td style="color:var(--color-foreground-muted)">
+                            <td class="text-muted">USD @s.GrossAmountUSD.ToString("N2")</td>
+                            <td class="text-muted">
                                 @EmployeeLabels.SalaryRate(s.ExchangeRateType) $@s.ExchangeRate.ToString("N2")
                             </td>
                             <td><span class="hf-badge hf-badge-neutral">@EmployeeLabels.SalaryReason(s.ChangeReason)</span></td>
-                            <td style="color:var(--color-foreground-muted);font-size:.8125rem">@s.Notes</td>
-                            <td style="text-align:right">
+                            <td class="text-muted hf-text-sm">@s.Notes</td>
+                            <td class="text-end">
                                 @if (Can(Permissions.CompensationManage))
                                 {
                                     <button class="btn btn-xs btn-outline-danger"

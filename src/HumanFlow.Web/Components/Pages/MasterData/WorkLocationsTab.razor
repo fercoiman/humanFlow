@@ -13,7 +13,7 @@
 
 @if (_error is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_error</div>
+    <div class="hf-alert-error mb-3">@_error</div>
 }
 
 <div class="d-flex justify-content-between align-items-center mb-2">
@@ -219,6 +219,21 @@ else
             ? await DbContext.WorkLocations.FirstOrDefaultAsync(l => l.Id == id && l.TenantId == TenantId && !l.IsDeleted)
             : null;
         if (_editId is not null && location is null) { _form = null; await Load(); return; }
+
+        // País y provincia definen ley y feriados de los períodos que usan la sede: si ya figura en el
+        // historial, cambiarlos reescribiría el pasado. Corregir acentos o mayúsculas sí se permite.
+        if (location is not null
+            && (location.CountryCode != _form.CountryCode
+                || HumanFlow.Domain.Employees.Import.EmployeeImport.Normalize(location.StateName)
+                   != HumanFlow.Domain.Employees.Import.EmployeeImport.Normalize(_form.StateName))
+            && await DbContext.EmployeeWorkplaces.AnyAsync(w => w.TenantId == TenantId && !w.IsDeleted
+                                                                && (w.WorkLocationId == location.Id || w.HolidayLocationId == location.Id)))
+        {
+            _error = "Esta sede figura en el historial de lugares de trabajo: su país y provincia no se pueden cambiar. "
+                   + "Si la sede se mudó, cree una nueva y desactive esta.";
+            return;
+        }
+
         if (location is null)
         {
             location = new WorkLocation { TenantId = TenantId, Name = name, CountryCode = _form.CountryCode };

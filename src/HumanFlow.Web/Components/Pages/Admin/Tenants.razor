@@ -76,7 +76,7 @@
                 </div>
             </div>
 
-            <div class="col-12 mt-2"><span class="hf-field-label" style="text-transform:uppercase;font-size:.75rem">Primer administrador del tenant (opcional)</span></div>
+            <div class="col-12 mt-2"><span class="hf-field-label text-uppercase hf-text-xs">Primer administrador del tenant (opcional)</span></div>
             <div class="col-sm-3">
                 <label class="form-label form-label-sm mb-1">Nombre</label>
                 <input class="form-control form-control-sm @Err("AdminName")" @bind="_create.AdminName" @bind:event="oninput" />
@@ -167,9 +167,9 @@ else
                     else
                     {
                         <tr>
-                            <td style="font-weight:600">@tenant.Name</td>
+                            <td class="fw-semibold">@tenant.Name</td>
                             <td><span class="hf-table-code">@tenant.Slug</span></td>
-                            <td style="color:var(--color-foreground-muted)">@tenant.PrimaryDomain</td>
+                            <td class="text-muted">@tenant.PrimaryDomain</td>
                             <td>@TenantCountries.NameOf(tenant.CountryCode)</td>
                             <td><span class="@StatusClass(tenant.Status)">@StatusLabel(tenant.Status)</span></td>
                             <td>@_userCounts.GetValueOrDefault(tenant.Id)</td>

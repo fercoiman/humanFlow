@@ -18,7 +18,7 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 @if (_loading)
@@ -35,7 +35,7 @@ else
             <p class="hf-page-subtitle">HumanFlow</p>
             <h1 class="hf-page-title">Legajos</h1>
         </div>
-        <div style="display:flex;align-items:center;gap:.75rem">
+        <div class="d-flex align-items-center hf-gap-075">
             <span class="hf-badge hf-badge-primary">@_employees.Count empleados</span>
             @if (!_showForm)
             {
@@ -50,20 +50,15 @@ else
 
     @if (_showForm)
     {
-        <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-section mb-4">
             <div class="hf-add-form">
                 <p class="hf-add-form-title">Alta de legajo</p>
-
-                @if (!string.IsNullOrEmpty(_formError))
-                {
-                    <div class="hf-alert-error" style="margin-bottom:.75rem">@_formError</div>
-                }
 
                 <div class="hf-form-grid">
                     <!-- Nombre y apellido -->
                     <div>
                         <label class="hf-field-label form-label">
-                            Apellido <span style="color:var(--color-destructive)">*</span>
+                            Apellido <span class="text-danger">*</span>
                         </label>
                         <input class="form-control form-control-sm @(HasError("LastName") ? "is-invalid" : "")"
                                @bind="_nf.LastName"
@@ -76,7 +71,7 @@ else
                     </div>
                     <div>
                         <label class="hf-field-label form-label">
-                            Nombre <span style="color:var(--color-destructive)">*</span>
+                            Nombre <span class="text-danger">*</span>
                         </label>
                         <input class="form-control form-control-sm @(HasError("FirstName") ? "is-invalid" : "")"
                                @bind="_nf.FirstName"
@@ -147,7 +142,7 @@ else
                             Fecha de ingreso
                             @if (_nf.Status == EmployeeStatus.Active)
                             {
-                                <span style="color:var(--color-destructive)"> *</span>
+                                <span class="text-danger"> *</span>
                             }
                         </label>
                         <HfInputDate TValue="DateOnly?" @bind-Value="_nf.HireDate"
@@ -161,7 +156,7 @@ else
                     <!-- Lugar de trabajo (define feriados y ley laboral) -->
                     <div>
                         <label class="hf-field-label form-label" for="nf-workplace">Lugar de trabajo</label>
-                        <select id="nf-workplace" class="form-select form-select-sm" @bind="_nf.Workplace">
+                        <select id="nf-workplace" class="@($"form-select form-select-sm {(HasError("Workplace") ? "is-invalid" : "")}")" @bind="_nf.Workplace">
                             <option value="">— Sin asignar (país de la empresa) —</option>
                             @foreach (var l in _locations.Where(l => l.IsActive))
                             {
@@ -169,11 +164,15 @@ else
                             }
                             <option value="@RemoteOption">Remoto</option>
                         </select>
+                        @if (HasError("Workplace"))
+                        {
+                            <div class="invalid-feedback d-block">@_errors["Workplace"]</div>
+                        }
                     </div>
                     @if (_nf.Workplace == RemoteOption)
                     {
                         <div>
-                            <label class="hf-field-label form-label" for="nf-remote-country">País desde el que trabaja <span style="color:var(--color-destructive)">*</span></label>
+                            <label class="hf-field-label form-label" for="nf-remote-country">País desde el que trabaja <span class="text-danger">*</span></label>
                             <select id="nf-remote-country" class="@($"form-select form-select-sm {(HasError("RemoteCountry") ? "is-invalid" : "")}")" @bind="_nf.RemoteCountry">
                                 <option value="">— Elegir —</option>
                                 @foreach (var c in TenantCountries.All)
@@ -200,8 +199,8 @@ else
     <div class="hf-section">
         @if (_locations.Count > 0 && _employees.Count > 0)
         {
-            <div style="display:flex;justify-content:flex-end;padding:.75rem 1rem 0">
-                <select class="form-select form-select-sm" style="width:auto" aria-label="Filtrar por ubicación" @bind="_locationFilter">
+            <div class="d-flex justify-content-end" style="padding:.75rem 1rem 0">
+                <select class="form-select form-select-sm w-auto" aria-label="Filtrar por ubicación" @bind="_locationFilter">
                     <option value="">Todas las ubicaciones</option>
                     @foreach (var l in _locations)
                     {
@@ -214,7 +213,7 @@ else
         }
         @if (_employees.Count == 0)
         {
-            <div class="hf-section-body" style="padding:3rem;text-align:center;color:var(--color-foreground-muted)">
+            <div class="hf-section-body p-5 text-center text-muted">
                 No hay legajos. Usá el botón <strong>+ Nueva alta</strong> para crear el primero.
             </div>
         }
@@ -241,38 +240,37 @@ else
                             <tr>
                                 <td><span class="hf-table-code">@employee.EmployeeNumber</span></td>
                                 <td>
-                                    <a href="employees/@employee.Id"
-                                       style="font-weight:700;color:var(--color-foreground);text-decoration:none">
+                                    <a class="fw-bold text-decoration-none" href="employees/@employee.Id"
+                                       style="color:var(--color-foreground)">
                                         @employee.FullName
                                     </a>
                                 </td>
-                                <td style="color:var(--color-foreground-muted)">@employee.Email</td>
-                                <td style="color:var(--color-foreground-muted);font-size:.8125rem">
+                                <td class="text-muted">@employee.Email</td>
+                                <td class="text-muted hf-text-sm">
                                     @if (!string.IsNullOrEmpty(loc))
                                     {
                                         <span>@loc</span>
                                     }
                                     else
                                     {
-                                        <span style="opacity:.4">—</span>
+                                        <span class="hf-faded">—</span>
                                     }
                                 </td>
-                                <td style="color:var(--color-foreground-muted);font-size:.8125rem">
+                                <td class="text-muted hf-text-sm">
                                     @if (_workplaces.TryGetValue(employee.Id, out var wp))
                                     {
                                         <span>@WorkplaceService.Describe(wp, _locationsById)</span>
                                     }
                                     else
                                     {
-                                        <span style="opacity:.4">—</span>
+                                        <span class="hf-faded">—</span>
                                     }
                                 </td>
-                                <td style="color:var(--color-foreground-muted)">@employee.HireDate?.ToString("dd/MM/yyyy")</td>
+                                <td class="text-muted">@employee.HireDate?.ToString("dd/MM/yyyy")</td>
                                 <td><span class="@StatusClass(employee.Status)">@StatusLabel(employee.Status)</span></td>
-                                <td style="text-align:right">
+                                <td class="text-end">
                                     <a href="employees/@employee.Id"
-                                       class="btn-hf-secondary"
-                                       style="padding:.25rem .75rem;font-size:.75rem;text-decoration:none;display:inline-block">
+                                       class="btn-hf-secondary btn-xs text-decoration-none">
                                         Ver legajo
                                     </a>
                                 </td>
@@ -300,7 +298,6 @@ else
     }
     private bool _loading = true;
     private bool _showForm;
-    private string? _formError;
     private Dictionary<string, string> _errors = new();
     private List<Employee> _employees = [];
     private List<JobPosition> _jobPositions = [];
@@ -384,7 +381,6 @@ else
     private async Task SaveEmployee()
     {
         if (!await Authorize(Permissions.EmployeesManage)) return;
-        _formError = null;
         if (!Validate()) return;
 
         var tid = await CurrentUser.GetTenantIdAsync();
@@ -393,6 +389,14 @@ else
         if (email is not null && await DbContext.Employees.AnyAsync(e => e.TenantId == tid && !e.IsDeleted && e.Email == email))
         {
             _errors["Email"] = "Ya existe otro legajo con ese email corporativo.";
+            return;
+        }
+        // El lugar de trabajo se valida antes de crear el legajo (p. ej. una sede borrada mientras el formulario estaba abierto)
+        var workplace = WorkplaceInputFor(_nf);
+        if (workplace is not null && await WorkplaceService.ValidateAsync(DbContext, tid, workplace) is { } workplaceError)
+        {
+            _errors["Workplace"] = workplaceError;
+            await LoadAll();
             return;
         }
         var empNumber = await EmployeeNumbers.NextAsync(DbContext, tid);
@@ -441,25 +445,16 @@ else
         await DbContext.SaveChangesAsync();
 
         // Lugar de trabajo inicial: desde el ingreso (o hoy). Primera asignación: sin advertencias.
-        var workplace = WorkplaceInputFor(_nf);
+        // Si igual fallara, el legajo ya existe: se va a él (queda "sin asignar" y se asigna ahí), nunca se
+        // deja el formulario abierto, porque guardarlo de nuevo crearía un legajo duplicado.
         if (workplace is not null)
-        {
-            var error = await WorkplaceService.ChangeAsync(DbContext, tid, employee.Id, workplace, null);
-            if (error is not null)
-            {
-                // El legajo ya quedó creado: se informa y se puede asignar desde el legajo
-                _formError = $"Legajo {empNumber} creado, pero no se pudo asignar el lugar de trabajo: {error}";
-                await LoadAll();
-                return;
-            }
-        }
+            await WorkplaceService.ChangeAsync(DbContext, tid, employee.Id, workplace, null);
         Nav.NavigateTo($"/employees/{employee.Id}");
     }
 
     private void CancelForm()
     {
         _showForm = false;
-        _formError = null;
         _errors.Clear();
         _nf = NewForm();
     }

@@ -2,13 +2,12 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <select class="form-select form-select-sm" style="width:auto" aria-label="País" value="@_holidayCountry"
-                @onchange="e => ChangeHolidayCountry(e.Value?.ToString())">
+        <select class="form-select form-select-sm w-auto" aria-label="País" value="@_holidayCountry" @onchange="e => ChangeHolidayCountry(e.Value?.ToString())">
             @foreach (var c in TenantCountries.All)
             {
                 <option value="@c.Code">@c.Name</option>
@@ -244,10 +243,16 @@ else
         if (string.IsNullOrWhiteSpace(_newHoliday.Name)) _errors["HolidayName"] = "El nombre es obligatorio.";
         if (_newHoliday.Date == default) _errors["HolidayDate"] = "La fecha es obligatoria.";
         var newState = string.IsNullOrWhiteSpace(_newHoliday.StateName) ? null : _newHoliday.StateName.Trim();
-        if (_newHoliday.Date != default
-            && await DbContext.Holidays.AnyAsync(x => x.TenantId == TenantId && !x.IsDeleted && x.CountryCode == _holidayCountry
-                                                      && x.StateName == newState && x.Date == _newHoliday.Date))
-            _errors["HolidayDate"] = "Ya hay un día cargado en esa fecha para ese país y provincia.";
+        if (_newHoliday.Date != default)
+        {
+            // "Córdoba", "Cordoba" y " córdoba " son la misma provincia: se compara normalizado
+            var sameDayStates = await DbContext.Holidays
+                .Where(x => x.TenantId == TenantId && !x.IsDeleted && x.CountryCode == _holidayCountry && x.Date == _newHoliday.Date)
+                .Select(x => x.StateName).ToListAsync();
+            var state = EmployeeImport.Normalize(newState);
+            if (sameDayStates.Any(s => EmployeeImport.Normalize(s) == state))
+                _errors["HolidayDate"] = "Ya hay un día cargado en esa fecha para ese país y provincia.";
+        }
         if (_errors.Count > 0) return;
 
         DbContext.Holidays.Add(new Holiday
