@@ -1,0 +1,72 @@
+@* Bajas de un período (por defecto, el mes anterior completo) *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-exits-from">Desde</label>
+                <input id="rp-exits-from" type="date" class="form-control form-control-sm" @bind="_from" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-exits-to">Hasta</label>
+                <input id="rp-exits-to" type="date" class="form-control form-control-sm" @bind="_to" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@{ var rows = Report.Exits(_from, _to); }
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Bajas</div><div class="hf-kpi-value">@rows.Count</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Voluntarias</div><div class="hf-kpi-value">@rows.Count(r => r.Category == ExitCategory.Voluntary)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Involuntarias</div><div class="hf-kpi-value">@rows.Count(r => r.Category == ExitCategory.Involuntary)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Otras</div><div class="hf-kpi-value">@rows.Count(r => r.Category == ExitCategory.Other)</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-sm text-muted">Bajas del @F(_from) al @F(_to)</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hubo bajas en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Puesto</th><th>Área</th><th>Lugar de trabajo</th><th>Egreso</th><th>Tipo de egreso</th><th>Antigüedad</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.EmployeeNumber</span></td>
+                            <td>@r.Name</td>
+                            <td>@r.Position</td>
+                            <td>@r.Unit</td>
+                            <td>@r.Workplace</td>
+                            <td class="text-nowrap">@F(r.ExitDate)</td>
+                            <td>@r.ExitType</td>
+                            <td>@r.SeniorityAtExit</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _from = FirstOfMonth(Today).AddMonths(-1);
+    private DateOnly _to = FirstOfMonth(Today).AddDays(-1);
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Bajas", $"Bajas del {F(_from)} al {F(_to)}",
+            ["Legajo", "Nombre", "Puesto", "Área", "Lugar de trabajo", "Egreso", "Tipo de egreso", "Antigüedad"],
+            Report.Exits(_from, _to).Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.Position, r.Unit, r.Workplace, r.ExitDate, r.ExitType, r.SeniorityAtExit]));
+        return Download($"informe-bajas-{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", bytes);
+    }
+}

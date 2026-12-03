@@ -1,0 +1,104 @@
+@* Activos a una fecha de corte, con filtros por sede, área y puesto *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-active-date">Activos al</label>
+                <input id="rp-active-date" type="date" class="form-control form-control-sm" @bind="_date" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-active-location">Sede</label>
+                <select id="rp-active-location" class="form-select form-select-sm" @bind="_location">
+                    <option value="">Todas</option>
+                    @foreach (var o in Report.WorkplaceOptions) { <option value="@o.Id.ToString()">@o.Name</option> }
+                </select>
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-active-unit">Área</label>
+                <select id="rp-active-unit" class="form-select form-select-sm" @bind="_unit">
+                    <option value="">Todas</option>
+                    @foreach (var o in Report.UnitOptions) { <option value="@o.Id.ToString()">@o.Name</option> }
+                </select>
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-active-position">Puesto</label>
+                <select id="rp-active-position" class="form-select form-select-sm" @bind="_position">
+                    <option value="">Todos</option>
+                    @foreach (var o in Report.PositionOptions) { <option value="@o.Id.ToString()">@o.Name</option> }
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
+@{ var rows = Rows; }
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Activos</div><div class="hf-kpi-value">@rows.Count</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">En licencia</div><div class="hf-kpi-value">@rows.Count(r => r.OnLeave)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Ingresos del mes</div><div class="hf-kpi-value">@Report.HiresBetween(FirstOfMonth(_date), _date)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Bajas del mes</div><div class="hf-kpi-value">@Report.Exits(FirstOfMonth(_date), _date).Count</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-sm text-muted">Activos al @F(_date)</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hay empleados activos con estos filtros.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Puesto</th><th>Área</th><th>Lugar de trabajo</th><th>Ingreso</th><th>Antigüedad</th><th>En licencia</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.EmployeeNumber</span></td>
+                            <td>@r.Name</td>
+                            <td>@r.Position</td>
+                            <td>@r.Unit</td>
+                            <td>@r.Workplace</td>
+                            <td class="text-nowrap">@F(r.HireDate)</td>
+                            <td>@r.Seniority</td>
+                            <td>@(r.OnLeave ? "Sí" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _date = Today;
+    private string _location = "";
+    private string _unit = "";
+    private string _position = "";
+
+    private IReadOnlyList<ActiveRow> Rows
+        => Report.Active(_date, new HeadcountFilter(ParseId(_location), ParseId(_unit), ParseId(_position)));
+
+    private Task Export()
+    {
+        var rows = Rows;
+        var bytes = ReportExport.ToXlsx("Activos", $"Activos al {F(_date)}{FilterText()}",
+            ["Legajo", "Nombre", "Puesto", "Área", "Lugar de trabajo", "Ingreso", "Antigüedad", "En licencia"],
+            rows.Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.Position, r.Unit, r.Workplace, r.HireDate, r.Seniority, r.OnLeave]));
+        return Download($"informe-activos-{_date:yyyyMMdd}.xlsx", bytes);
+    }
+
+    private string FilterText()
+    {
+        var parts = new List<string>();
+        if (ParseId(_location) is Guid l) parts.Add("Sede: " + Report.WorkplaceOptions.First(o => o.Id == l).Name);
+        if (ParseId(_unit) is Guid u) parts.Add("Área: " + Report.UnitOptions.First(o => o.Id == u).Name);
+        if (ParseId(_position) is Guid p) parts.Add("Puesto: " + Report.PositionOptions.First(o => o.Id == p).Name);
+        return parts.Count == 0 ? "" : " · " + string.Join(" · ", parts);
+    }
+}

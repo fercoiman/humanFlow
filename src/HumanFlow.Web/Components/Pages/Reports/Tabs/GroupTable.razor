@@ -1,0 +1,20 @@
+@* Tabla de cantidades y porcentajes de un agrupamiento (área, sede, rango de antigüedad) *@
+@if (Rows.Count > 0)
+{
+    <div class="hf-table-wrapper">
+        <table class="hf-table">
+            <thead><tr><th>@Header</th><th class="text-end">Cantidad</th><th class="text-end">%</th></tr></thead>
+            <tbody>
+                @foreach (var r in Rows)
+                {
+                    <tr><td>@r.Label</td><td class="text-end">@r.Count</td><td class="text-end">@Pct(r.Percent)</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<GroupRow> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public string Header { get; set; } = "";
+}

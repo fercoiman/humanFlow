@@ -1,0 +1,104 @@
+@page "/reports"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.ReportsRead)]
+@rendermode InteractiveServer
+@using HumanFlow.Domain.Security
+@using HumanFlow.Web.Data
+@using HumanFlow.Web.Data.Reports
+@using HumanFlow.Web.Security
+@using HumanFlow.Web.Components.Pages.Reports.Tabs
+@inject CurrentUserService CurrentUser
+@inject ApplicationDbContext DbContext
+@inject IJSRuntime JS
+
+<PageTitle>Informes — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error mb-3">@_permissionError</div>
+}
+@if (_report is null)
+{
+    @if (_permissionError is null)
+    {
+        <div class="hf-loading-state">
+            <div class="hf-spinner"></div>
+            <span>Cargando informes...</span>
+        </div>
+    }
+}
+else
+{
+    <div class="hf-page-header">
+        <div>
+            <p class="hf-page-subtitle">HumanFlow</p>
+            <h1 class="hf-page-title">Informes</h1>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs mb-4">
+        @foreach (var (key, label) in Tabs)
+        {
+            <li class="nav-item">
+                <button type="button" class="nav-link @(_tab == key ? "active" : "")" @onclick="() => _tab = key">@label</button>
+            </li>
+        }
+    </ul>
+
+    @switch (_tab)
+    {
+        case "activos":     <ActiveTab Report="_report" Download="Download" />       break;
+        case "bajas":       <ExitsTab Report="_report" Download="Download" />        break;
+        case "distribucion":<DistributionTab Report="_report" Download="Download" /> break;
+        case "rotacion":    <TurnoverTab Report="_report" Download="Download" />     break;
+        case "antiguedad":  <SeniorityTab Report="_report" Download="Download" />    break;
+    }
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Tabs =
+    [
+        ("activos", "Activos"), ("bajas", "Bajas"), ("distribucion", "Por sede y área"),
+        ("rotacion", "Rotación"), ("antiguedad", "Antigüedad")
+    ];
+
+    private const string NoPermission = "No tiene permisos para realizar esta acción.";
+
+    private string _tab = "activos";
+    private HeadcountReport? _report;
+    private string? _permissionError;
+    private bool _downloading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var access = await CurrentUser.GetAccessAsync();
+        if (access is null || !access.Can(Permissions.ReportsRead))
+        {
+            _permissionError = NoPermission;
+            return;
+        }
+        // Una sola carga: las pestañas calculan en memoria sobre esta foto
+        _report = await HeadcountReport.LoadAsync(DbContext, access.Actor.TenantId);
+    }
+
+    private async Task Download(string fileName, byte[] content)
+    {
+        if (_downloading) return; // un solo DbContext por circuito
+        _downloading = true;
+        try
+        {
+            if (!await CurrentUser.CanAsync(Permissions.ReportsRead))
+            {
+                _permissionError = NoPermission;
+                _report = null;
+                return;
+            }
+            using var stream = new MemoryStream(content);
+            using var reference = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("hfDownloadFile", fileName, reference);
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+}

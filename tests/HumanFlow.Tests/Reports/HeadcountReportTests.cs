@@ -183,6 +183,37 @@ public sealed class HeadcountReportTests
     }
 
     [Fact]
+    public async Task hires_count_new_hires_and_rehires_in_the_period()
+    {
+        var c = await Setup();
+        c.Hire(D(2026, 3, 2));
+        c.Hire(D(2026, 2, 27));
+        var back = c.Hire(D(2020, 1, 10));
+        c.Exit(back, D(2024, 5, 31));
+        c.Db.EmployeeEvents.Add(new EmployeeEvent
+        {
+            TenantId = c.Tenant, EmployeeId = back.Id, EventType = EmployeeEventTypes.Rehired, Title = "Reingreso",
+            OccurredAt = new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero)
+        });
+        var report = await c.Load();
+
+        Assert.Equal(2, report.HiresBetween(D(2026, 3, 1), D(2026, 3, 31)));
+    }
+
+    [Fact]
+    public async Task exits_carry_their_category_and_options_list_the_catalogs()
+    {
+        var c = await Setup();
+        c.Exit(c.Hire(D(2020, 1, 1)), D(2026, 3, 15), ExitType.DismissalForCause);
+        var report = await c.Load();
+
+        Assert.Equal(HumanFlow.Domain.Reports.ExitCategory.Involuntary, Assert.Single(report.Exits(D(2026, 3, 1), D(2026, 3, 31))).Category);
+        Assert.Equal(["Finanzas", "Ventas"], report.UnitOptions.Select(o => o.Name));
+        Assert.Equal(["Analista"], report.PositionOptions.Select(o => o.Name));
+        Assert.Equal([(c.Montevideo.Id, "Montevideo")], report.WorkplaceOptions);
+    }
+
+    [Fact]
     public async Task rehired_employee_is_counted_again()
     {
         var c = await Setup();

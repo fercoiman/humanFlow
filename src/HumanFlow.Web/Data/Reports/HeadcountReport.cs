@@ -15,7 +15,7 @@ public sealed record ActiveRow(Guid EmployeeId, string EmployeeNumber, string Na
     DateOnly HireDate, string Seniority, bool OnLeave);
 
 public sealed record ExitRow(Guid EmployeeId, string EmployeeNumber, string Name, string Position, string Unit, string Workplace,
-    DateOnly ExitDate, string ExitType, string SeniorityAtExit);
+    DateOnly ExitDate, string ExitType, string SeniorityAtExit, ExitCategory Category);
 
 public sealed record GroupRow(string Label, int Count, decimal Percent);
 
@@ -91,7 +91,20 @@ public sealed class HeadcountReport
             await db.WorkLocations.Where(l => l.TenantId == tenantId).ToDictionaryAsync(l => l.Id));
     }
 
+    // ── Opciones de filtro ─────────────────────────────────────────────
+
+    public IReadOnlyList<(Guid Id, string Name)> UnitOptions => _units.Select(u => (u.Key, u.Value)).OrderBy(u => u.Value).ToList();
+
+    public IReadOnlyList<(Guid Id, string Name)> PositionOptions => _positions.Select(p => (p.Key, p.Value)).OrderBy(p => p.Value).ToList();
+
+    public IReadOnlyList<(Guid Id, string Name)> WorkplaceOptions
+        => _locations.Values.Where(l => !l.IsDeleted).Select(l => (l.Id, l.Name)).OrderBy(l => l.Name).ToList();
+
     // ── Informes ───────────────────────────────────────────────────────
+
+    /// <summary>Ingresos del período: altas y reingresos (inicios de un período de empleo).</summary>
+    public int HiresBetween(DateOnly from, DateOnly to)
+        => _people.Sum(p => p.Periods.Count(x => x.Start >= from && x.Start <= to));
 
     public IReadOnlyList<ActiveRow> Active(DateOnly at, HeadcountFilter filter)
         => ActiveOn(at)
@@ -116,7 +129,8 @@ public sealed class HeadcountReport
                     x.Person.Employee.Id, x.Person.Employee.EmployeeNumber, NameOf(x.Person.Employee),
                     place.Position, place.Unit, WorkplaceText(place.Workplace), x.Exit.ExitDate,
                     EmployeeLabels.ExitTypeName(x.Exit.ExitType),
-                    HeadcountMath.SeniorityBand(SinceOf(x.Person), x.Exit.ExitDate));
+                    HeadcountMath.SeniorityBand(SinceOf(x.Person), x.Exit.ExitDate),
+                    HeadcountMath.Categorize(x.Exit.ExitType));
             })
             .ToList();
 

@@ -1,0 +1,56 @@
+@* Rotación anual móvil y mensual de los últimos 12 meses *@
+@{
+    var months = Report.Monthly(Today);
+    var annual = Report.AnnualTurnover(Today);
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Rotación anual</div><div class="hf-kpi-value">@Pct(annual)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Bajas en 12 meses</div><div class="hf-kpi-value">@months.Sum(m => m.Exits)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Voluntarias</div><div class="hf-kpi-value">@months.Sum(m => m.VoluntaryExits)</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Involuntarias</div><div class="hf-kpi-value">@months.Sum(m => m.InvoluntaryExits)</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Rotación mensual (bajas del mes / dotación promedio del mes)</span>
+        <button class="btn-hf-secondary btn-sm" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <LineChart Title="Rotación mensual" ValueFormat="0.0" Suffix=" %"
+                   Points="@months.Select(m => new ChartPoint(MonthLabel(m.Month), m.TurnoverRate)).ToList()" />
+    </div>
+    <div class="hf-table-wrapper">
+        <table class="hf-table">
+            <thead>
+                <tr><th>Mes</th><th class="text-end">Dotación al cierre</th><th class="text-end">Bajas</th><th class="text-end">Voluntarias</th><th class="text-end">Involuntarias</th><th class="text-end">Rotación</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var m in months)
+                {
+                    <tr>
+                        <td>@MonthLabel(m.Month)</td>
+                        <td class="text-end">@m.HeadcountAtEnd</td>
+                        <td class="text-end">@m.Exits</td>
+                        <td class="text-end">@m.VoluntaryExits</td>
+                        <td class="text-end">@m.InvoluntaryExits</td>
+                        <td class="text-end">@Pct(m.TurnoverRate)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="hf-text-xs text-muted p-3 mb-0">
+        Rotación anual: bajas de los últimos 12 meses sobre el promedio de la dotación a fin de cada mes.
+        Voluntarias: renuncia y abandono. Involuntarias: despidos. El resto (jubilación, acuerdo, fin de contrato) suma al total.
+    </p>
+</div>
+
+@code {
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Rotación", $"Rotación mensual al {F(Today)} · anual {Pct(Report.AnnualTurnover(Today))}",
+            ["Mes", "Dotación al cierre", "Bajas", "Voluntarias", "Involuntarias", "Rotación %"],
+            Report.Monthly(Today).Select(m => (IReadOnlyList<object?>)[MonthLabel(m.Month), m.HeadcountAtEnd, m.Exits, m.VoluntaryExits, m.InvoluntaryExits, m.TurnoverRate]));
+        return Download($"informe-rotacion-{Today:yyyyMMdd}.xlsx", bytes);
+    }
+}

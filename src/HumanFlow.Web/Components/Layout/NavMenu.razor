@@ -111,6 +111,17 @@
         </NavLink>
     </AuthorizeView>
 
+    <AuthorizeView Policy="@Policies.ReportsRead" Context="reportsContext">
+        <NavLink class="hf-nav-item" href="reports" ActiveClass="active">
+            <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <line x1="18" y1="20" x2="18" y2="10" />
+                <line x1="12" y1="20" x2="12" y2="4" />
+                <line x1="6" y1="20" x2="6" y2="14" />
+            </svg>
+            Informes
+        </NavLink>
+    </AuthorizeView>
+
     <AuthorizeView Policy="@Policies.AuditRead" Context="auditContext">
         <NavLink class="hf-nav-item" href="audit" ActiveClass="active">
             <svg class="hf-nav-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

@@ -1,0 +1,59 @@
+@* Dotación por área y por sede a una fecha, y evolución de los últimos 12 meses *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-dist-date">Dotación al</label>
+                <input id="rp-dist-date" type="date" class="form-control form-control-sm" @bind="_date" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@{
+    var units = Report.ByUnit(_date);
+    var places = Report.ByWorkplace(_date);
+    var months = Report.Monthly(_date);
+}
+<div class="hf-section mb-4">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Dotación por área al @F(_date)</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(units.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Dotación por área" Points="@Points(units)" />
+    </div>
+    <GroupTable Rows="units" Header="Área" />
+</div>
+
+<div class="hf-section mb-4">
+    <div class="p-3"><span class="hf-text-md">Dotación por sede al @F(_date)</span></div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Dotación por sede" Points="@Points(places)" />
+    </div>
+    <GroupTable Rows="places" Header="Sede" />
+</div>
+
+<div class="hf-section">
+    <div class="p-3"><span class="hf-text-md">Evolución de la dotación (últimos 12 meses, al cierre de cada mes)</span></div>
+    <div class="px-3 pb-3">
+        <LineChart Title="Dotación al cierre de cada mes" Suffix=" personas"
+                   Points="@months.Select(m => new ChartPoint(MonthLabel(m.Month), m.HeadcountAtEnd)).ToList()" />
+    </div>
+</div>
+
+@code {
+    private DateOnly _date = Today;
+
+    private static IReadOnlyList<ChartPoint> Points(IReadOnlyList<GroupRow> rows)
+        => rows.Select(r => new ChartPoint(r.Label, r.Count)).ToList();
+
+    private Task Export()
+    {
+        var rows = Report.ByUnit(_date).Select(r => (IReadOnlyList<object?>)["Área", r.Label, r.Count, r.Percent])
+            .Concat(Report.ByWorkplace(_date).Select(r => (IReadOnlyList<object?>)["Sede", r.Label, r.Count, r.Percent]));
+        var bytes = ReportExport.ToXlsx("Dotación", $"Dotación por área y sede al {F(_date)}",
+            ["Agrupación", "Nombre", "Cantidad", "%"], rows);
+        return Download($"informe-dotacion-{_date:yyyyMMdd}.xlsx", bytes);
+    }
+}
