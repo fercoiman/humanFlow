@@ -21,8 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\HumanFlow.Application\HumanFlow.Application.csproj" />
-    <ProjectReference Include="..\HumanFlow.Infrastructure\HumanFlow.Infrastructure.csproj" />
+    <ProjectReference Include="..\HumanFlow.Domain\HumanFlow.Domain.csproj" />
   </ItemGroup>
 
 </Project>
