@@ -24,10 +24,26 @@ public static class TenantSetup
         void Grant(Role role, IEnumerable<string> keys)
             => db.RolePermissions.AddRange(keys.Select(k => new RolePermission { RoleId = role.Id, PermissionKey = k }));
         Grant(admin,   Permissions.All.Select(p => p.Key));
-        Grant(analyst, Permissions.All.Where(p => !p.Key.StartsWith("compensation.")).Select(p => p.Key));
+        // El analista es el operador auditado: no ve la auditoría
+        Grant(analyst, Permissions.All.Where(p => !p.Key.StartsWith("compensation.") && p.Key != Permissions.AuditRead).Select(p => p.Key));
         Grant(auditor, Permissions.All.Where(p => !p.IsManage).Select(p => p.Key));
         await db.SaveChangesAsync();
         return admin;
+    }
+
+    /// <summary>
+    /// Tenants creados antes de la auditoría: el rol de sistema Auditor recibe "Ver auditoría" si no lo tiene.
+    /// </summary>
+    public static async Task EnsureAuditorCanReadAuditAsync(ApplicationDbContext db)
+    {
+        var missing = await db.HumanFlowRoles
+            .Where(r => r.IsSystemRole && !r.IsDeleted && r.Name == AuditorRoleName
+                        && !db.RolePermissions.Any(rp => rp.RoleId == r.Id && rp.PermissionKey == Permissions.AuditRead))
+            .Select(r => r.Id)
+            .ToListAsync();
+        if (missing.Count == 0) return;
+        db.RolePermissions.AddRange(missing.Select(id => new RolePermission { RoleId = id, PermissionKey = Permissions.AuditRead }));
+        await db.SaveChangesAsync();
     }
 
     /// <summary>Países con generador de feriados nacionales.</summary>
