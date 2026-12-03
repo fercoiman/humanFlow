@@ -27,6 +27,7 @@
             <FieldView Label="Estado civil" Value="@EmployeeLabels.MaritalStatusName(Employee.MaritalStatus)" />
             <FieldView Label="Nacionalidad" Value="@Employee.Nationality" />
             <FieldView Label="Cargas de familia" Value="@(Employee.HasFamilyDependents ? "Sí" : "No")" />
+            <FieldView Label="Horas semanales" Value="@(Employee.WeeklyHours?.ToString() ?? "48 (jornada completa)")" />
 
             <div class="hf-section-divider">Lugar de nacimiento</div>
             <FieldView Label="País" Value="@GetCountryName(Employee.BirthCountryId)" />
@@ -94,6 +95,12 @@
                     <div class="form-check">
                         <input type="checkbox" class="form-check-input" id="pe-dependents" @bind="_pe.HasFamilyDependents" />
                         <label class="form-check-label" for="pe-dependents">Tiene cargas de familia</label>
+                    </div>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="pe-hours">Horas semanales</label>
+                    <div>
+                        <input id="pe-hours" type="number" min="1" max="72" class="form-control form-control-sm" placeholder="48" @bind="_pe.WeeklyHours" />
                     </div>
                 </div>
 
@@ -227,6 +234,7 @@
             MaritalStatus   = Employee.MaritalStatus,
             Nationality     = Employee.Nationality,
             HasFamilyDependents = Employee.HasFamilyDependents,
+            WeeklyHours = Employee.WeeklyHours,
             BirthCountryId  = Employee.BirthCountryId?.ToString()  ?? "",
             BirthCityId     = Employee.BirthCityId?.ToString()     ?? "",
             BirthLocalityId = Employee.BirthLocalityId?.ToString() ?? "",
@@ -267,6 +275,7 @@
         emp.MaritalStatus   = _pe.MaritalStatus;
         emp.Nationality     = _pe.Nationality;
         emp.HasFamilyDependents = _pe.HasFamilyDependents;
+        emp.WeeklyHours = _pe.WeeklyHours is > 0 and <= 72 ? _pe.WeeklyHours : null;
         emp.BirthCountryId  = Guid.TryParse(_pe.BirthCountryId,  out var bc)  ? bc  : null;
         emp.BirthCityId     = Guid.TryParse(_pe.BirthCityId,     out var bci) ? bci : null;
         emp.BirthLocalityId = Guid.TryParse(_pe.BirthLocalityId, out var bl)  ? bl  : null;
@@ -316,6 +325,7 @@
         public MaritalStatus? MaritalStatus { get; set; }
         public string? Nationality { get; set; }
         public bool HasFamilyDependents { get; set; }
+        public int? WeeklyHours { get; set; }
         // Lugar de nacimiento
         public string BirthCountryId  { get; set; } = "";
         public string BirthCityId     { get; set; } = "";

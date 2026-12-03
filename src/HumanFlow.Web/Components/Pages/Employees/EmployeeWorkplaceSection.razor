@@ -36,7 +36,7 @@
             }
         </div>
         <div class="text-muted">
-            Ley laboral aplicada: @TenantCountries.NameOf(law)@(LeaveCompliance.AppliesArgentineLaw(law) ? " (LCT 20.744)" : " (sin reglas cargadas)")
+            Ley laboral aplicada: @TenantCountries.NameOf(law)@(LeaveCompliance.AppliesArgentineLaw(law) ? " (LCT 20.744)" : LeaveLaws.For(law) is ILeaveLaw leaveLaw ? $" (licencias: {leaveLaw.Name}; desvinculación sin reglas cargadas)" : " (sin reglas cargadas)")
         </div>
     </div>
 

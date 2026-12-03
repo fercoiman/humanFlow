@@ -137,9 +137,9 @@ public sealed class EmployeeLeavesTabTests : ComponentTestBase
     }
 
     [Fact]
-    public void outside_argentina_the_lct_does_not_apply_and_the_leave_is_saved_directly()
+    public void without_leave_rules_for_the_country_the_leave_is_saved_directly()
     {
-        var cut = RenderFor("UY");
+        var cut = RenderFor("PA");
         FillVacation(cut, NextWednesday());
 
         Button(cut, "Programar licencia").Click();
@@ -147,5 +147,30 @@ public sealed class EmployeeLeavesTabTests : ComponentTestBase
         cut.WaitForAssertion(() => Assert.Equal(1, _changes));
         var leave = Assert.Single(SavedLeaves());
         Assert.Null(leave.ComplianceNote);
+    }
+
+    [Fact]
+    public void in_uruguay_a_marriage_leave_longer_than_three_days_warns()
+    {
+        var cut = RenderFor("UY");
+        var start = NextWednesday();
+        cut.Find("select").Change(nameof(LeaveType.Marriage));
+        cut.FindAll("input[type=date]")[0].Change(start.ToString("yyyy-MM-dd"));
+        cut.FindAll("input[type=date]")[1].Change(start.AddDays(7).ToString("yyyy-MM-dd"));
+
+        Button(cut, "Programar licencia").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Matrimonio: corresponden 3", cut.Find(".hf-alert-warning").TextContent));
+        Assert.Empty(SavedLeaves());
+    }
+
+    [Fact]
+    public void in_uruguay_the_annual_leave_balance_uses_the_uruguayan_law()
+    {
+        var cut = RenderFor("UY");
+
+        var hint = cut.Find(".hf-legal-hint").TextContent;
+        Assert.Contains($"Licencia anual generada en {DateTime.Today.Year - 1}", hint);
+        Assert.Contains("Ley 12.590", hint);
     }
 }

@@ -111,6 +111,7 @@ public static class AuditLabels
         ["TwoFactorEnabled"] = "Doble factor",
         ["EmailConfirmed"] = "Email confirmado",
         ["UserName"] = "Usuario",
+        ["WeeklyHours"] = "Horas semanales",
         // Filtros de una exportación
         ["From"] = "Desde",
         ["To"] = "Hasta",
