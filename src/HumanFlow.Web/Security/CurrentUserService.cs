@@ -17,7 +17,11 @@ public sealed class CurrentUserService(AuthenticationStateProvider authStateProv
         var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return null;
         var actor = await UserAccess.GetActorAsync(db, userId);
-        if (actor is not null) db.SetTenant(actor.TenantId);
+        if (actor is not null)
+        {
+            db.SetTenant(actor.TenantId);
+            db.SetActor(userId);
+        }
         return actor;
     }
 
@@ -28,7 +32,11 @@ public sealed class CurrentUserService(AuthenticationStateProvider authStateProv
         var userId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return null;
         var access = await UserAccess.GetAccessAsync(db, userId);
-        if (access is not null) db.SetTenant(access.Actor.TenantId);
+        if (access is not null)
+        {
+            db.SetTenant(access.Actor.TenantId);
+            db.SetActor(userId);
+        }
         return access;
     }
 

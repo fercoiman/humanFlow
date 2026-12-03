@@ -66,6 +66,17 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     public void DisableTenantFilter() => TenantFilterDisabled = true;
 
+    // ── Auditoría ──────────────────────────────────────────────────────
+
+    /// <summary>Operador al que se atribuyen los cambios (null = proceso del sistema).</summary>
+    public string? ActorUserId { get; private set; }
+
+    public void SetActor(string? userId) => ActorUserId = userId;
+
+    /// <summary>La auditoría va siempre: cualquier contexto (app, tests, herramientas) registra sus cambios.</summary>
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder.AddInterceptors(Auditing.AuditInterceptor.Instance);
+
     /// <summary>Saltea el aislamiento hasta liberar el resultado; restaura el estado anterior.</summary>
     public IDisposable BypassTenantFilter()
     {
