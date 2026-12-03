@@ -43,7 +43,7 @@
                             <td><span class="@EmployeeLabels.RatingClass(rev.OverallRating)">@EmployeeLabels.Rating(rev.OverallRating)</span></td>
                             <td><span class="@EmployeeLabels.ReviewStatusClass(rev.Status)">@EmployeeLabels.ReviewStatusName(rev.Status)</span></td>
                             <td style="text-align:right">
-                                <button class="btn-hf-secondary" style="padding:.25rem .75rem;font-size:.75rem"
+                                <button class="btn-hf-secondary btn-xs"
                                         @onclick="() => ToggleReview(rev.Id)">
                                     @(isExpanded ? "Cerrar" : "Ver detalles")
                                 </button>
