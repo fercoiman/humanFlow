@@ -1,0 +1,262 @@
+@page "/audit"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = Policies.AuditRead)]
+@rendermode InteractiveServer
+@using HumanFlow.Domain.Auditing
+@using HumanFlow.Domain.Security
+@using HumanFlow.Web.Data
+@using HumanFlow.Web.Data.Auditing
+@using HumanFlow.Web.Security
+@using Microsoft.EntityFrameworkCore
+@inject CurrentUserService CurrentUser
+@inject ApplicationDbContext DbContext
+@inject IJSRuntime JS
+
+<PageTitle>Auditoría — HumanFlow</PageTitle>
+
+@if (_permissionError is not null)
+{
+    <div class="hf-alert-error mb-3">@_permissionError</div>
+}
+else if (_loading)
+{
+    <div class="hf-loading-state">
+        <div class="hf-spinner"></div>
+        <span>Cargando auditoría...</span>
+    </div>
+}
+else
+{
+    <div class="hf-page-header">
+        <div>
+            <p class="hf-page-subtitle">HumanFlow</p>
+            <h1 class="hf-page-title">Auditoría</h1>
+        </div>
+        <div class="d-flex align-items-center hf-gap-075">
+            <span class="hf-badge hf-badge-primary">@_total registros</span>
+            <button class="btn btn-primary" disabled="@(_exporting || _total == 0)" @onclick="Export">
+                @(_exporting ? "Exportando..." : "Exportar a Excel")
+            </button>
+        </div>
+    </div>
+
+    <div class="hf-section mb-4">
+        <div class="hf-add-form">
+            <fieldset class="hf-form-grid" disabled="@_exporting">
+                <div>
+                    <label class="hf-field-label form-label" for="au-from">Desde</label>
+                    <input id="au-from" type="date" class="form-control form-control-sm" @bind="_from" @bind:after="Search" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="au-to">Hasta</label>
+                    <input id="au-to" type="date" class="form-control form-control-sm" @bind="_to" @bind:after="Search" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="au-user">Operador</label>
+                    <select id="au-user" class="form-select form-select-sm" @bind="_userId" @bind:after="Search">
+                        <option value="">Todos</option>
+                        @foreach (var o in _operators)
+                        {
+                            <option value="@o.Id">@o.Name</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="au-employee">Legajo</label>
+                    <select id="au-employee" class="form-select form-select-sm" @bind="_employeeId" @bind:after="Search">
+                        <option value="">Todos</option>
+                        @foreach (var e in _employees)
+                        {
+                            <option value="@e.Id.ToString()">@e.Label</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="au-type">Tipo de dato</label>
+                    <select id="au-type" class="form-select form-select-sm" @bind="_entityType" @bind:after="Search">
+                        <option value="">Todos</option>
+                        @foreach (var t in AuditLabels.EntityOptions)
+                        {
+                            <option value="@t.Type">@t.Label</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label" for="au-action">Acción</label>
+                    <select id="au-action" class="form-select form-select-sm" @bind="_action" @bind:after="Search">
+                        <option value="">Todas</option>
+                        @foreach (var a in Enum.GetValues<AuditAction>())
+                        {
+                            <option value="@a.ToString()">@AuditLabels.Action(a)</option>
+                        }
+                    </select>
+                </div>
+            </fieldset>
+            <p class="hf-text-xs text-muted hf-mt-075 mb-0">Fechas y horas en UTC.</p>
+        </div>
+    </div>
+
+    <div class="hf-section">
+        @if (_rows.Count == 0)
+        {
+            <div class="hf-section-body p-5 text-center text-muted">No hay cambios registrados con estos filtros.</div>
+        }
+        else
+        {
+            <div class="hf-table-wrapper">
+                <table class="hf-table">
+                    <thead>
+                        <tr>
+                            <th>Fecha y hora</th>
+                            <th>Operador</th>
+                            <th>Acción</th>
+                            <th>Tipo de dato</th>
+                            <th>Registro</th>
+                            <th>Cambios</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _rows)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@row.OccurredAt.UtcDateTime.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>@row.UserName</td>
+                                <td><span class="hf-badge hf-badge-neutral">@row.Action</span></td>
+                                <td>@row.EntityType</td>
+                                <td class="hf-audit-record">@row.Record</td>
+                                <td class="hf-text-sm">
+                                    @foreach (var change in row.Changes)
+                                    {
+                                        <div>@change</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (_total > PageSize)
+            {
+                <div class="d-flex justify-content-between align-items-center p-3">
+                    <button class="btn-hf-secondary btn-sm" disabled="@(_page == 1)" @onclick="() => Go(_page - 1)">← Anterior</button>
+                    <span class="hf-text-sm text-muted">Página @_page de @Pages</span>
+                    <button class="btn-hf-secondary btn-sm" disabled="@(_page >= Pages)" @onclick="() => Go(_page + 1)">Siguiente →</button>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private const int PageSize = 50;
+
+    [SupplyParameterFromQuery(Name = "employee")]
+    public Guid? Employee { get; set; }
+
+    private sealed record OperatorOption(string Id, string Name);
+    private sealed record EmployeeOption(Guid Id, string Label);
+
+    private bool _loading = true;
+    private bool _exporting;
+    private string? _permissionError;
+    private Guid _tenantId;
+
+    private DateOnly _from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-30);
+    private DateOnly _to = DateOnly.FromDateTime(DateTime.UtcNow);
+    private string _userId = "";
+    private string _employeeId = "";
+    private string _entityType = "";
+    private string _action = "";
+
+    private List<OperatorOption> _operators = [];
+    private List<EmployeeOption> _employees = [];
+    private IReadOnlyList<AuditRow> _rows = [];
+    private int _total;
+    private int _page = 1;
+
+    private int Pages => Math.Max(1, (int)Math.Ceiling(_total / (double)PageSize));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var access = await CurrentUser.GetAccessAsync();
+        if (access is null || !access.Can(Permissions.AuditRead))
+        {
+            _permissionError = "No tiene permisos para realizar esta acción.";
+            _loading = false;
+            return;
+        }
+        _tenantId = access.Actor.TenantId;
+        if (Employee is Guid employee) _employeeId = employee.ToString();
+
+        _operators = (await DbContext.AuditEntries
+                .Where(a => a.TenantId == _tenantId && a.UserId != null)
+                .Select(a => new { a.UserId, a.UserName })
+                .Distinct()
+                .ToListAsync())
+            .GroupBy(a => a.UserId!)
+            .Select(g => new OperatorOption(g.Key, g.First().UserName))
+            .OrderBy(o => o.Name)
+            .ToList();
+        _employees = (await DbContext.Employees.IgnoreQueryFilters()
+                .Where(e => e.TenantId == _tenantId)
+                .Select(e => new { e.Id, e.EmployeeNumber, e.FirstName, e.LastName })
+                .ToListAsync())
+            .Select(e => new EmployeeOption(e.Id, $"{e.EmployeeNumber} {e.FirstName} {e.LastName}"))
+            .OrderBy(e => e.Label)
+            .ToList();
+        // Un legajo que solo figura en la auditoría (p. ej. de una prueba) igual se puede filtrar
+        if (Employee is Guid id && _employees.All(e => e.Id != id))
+            _employees.Insert(0, new EmployeeOption(id, "Legajo seleccionado"));
+
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private AuditFilter CurrentFilter() => new(
+        _from, _to,
+        string.IsNullOrEmpty(_userId) ? null : _userId,
+        Guid.TryParse(_employeeId, out var e) ? e : null,
+        string.IsNullOrEmpty(_entityType) ? null : _entityType,
+        Enum.TryParse<AuditAction>(_action, out var a) ? a : null);
+
+    // Un solo DbContext por circuito: nada de consultas mientras se exporta
+    private async Task<bool> AuthorizeAsync()
+    {
+        if (_exporting) return false;
+        _permissionError = await CurrentUser.CanAsync(Permissions.AuditRead) ? null : "No tiene permisos para realizar esta acción.";
+        return _permissionError is null;
+    }
+
+    private async Task LoadAsync()
+        => (_rows, _total) = await AuditQuery.SearchAsync(DbContext, _tenantId, CurrentFilter(), _page, PageSize);
+
+    private async Task Search()
+    {
+        if (!await AuthorizeAsync()) return;
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task Go(int page)
+    {
+        if (!await AuthorizeAsync()) return;
+        _page = Math.Clamp(page, 1, Pages);
+        await LoadAsync();
+    }
+
+    private async Task Export()
+    {
+        if (!await AuthorizeAsync()) return;
+        _exporting = true;
+        try
+        {
+            var bytes = await AuditQuery.ExportAsync(DbContext, _tenantId, CurrentFilter());
+            using var stream = new MemoryStream(bytes);
+            using var reference = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("hfDownloadFile", $"auditoria-{DateTime.UtcNow:yyyyMMdd}.xlsx", reference);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+}
