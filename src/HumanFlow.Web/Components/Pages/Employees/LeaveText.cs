@@ -65,6 +65,10 @@ public static class LeaveText
         LeaveType.Bereavement => "Fallecimiento de familiar",
         LeaveType.Unpaid      => "Sin goce de haberes",
         LeaveType.Other       => "Otra",
+        LeaveType.Adoption    => "Adopción",
+        LeaveType.BloodDonation => "Donación de sangre",
+        LeaveType.MedicalExam => "Exámenes médicos",
+        LeaveType.DisabilityCare => "Cuidado por discapacidad",
         _                     => t.ToString()
     };
 }

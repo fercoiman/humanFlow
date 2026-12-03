@@ -23,6 +23,8 @@ public sealed record LeaveContext
     /// <summary>Inicio de la relación laboral vigente (ingreso o último reingreso).</summary>
     public DateOnly? EmploymentStart { get; init; }
     public bool HasFamilyDependents { get; init; }
+    /// <summary>Horas semanales de la jornada (null = jornada completa); define los días de estudio en Uruguay.</summary>
+    public int? WeeklyHours { get; init; }
     public IReadOnlyList<LeaveRecord> Others { get; init; } = [];
     /// <summary>Feriados y días no trabajados del calendario del tenant.</summary>
     public IReadOnlySet<DateOnly> NonWorkingDays { get; init; } = ArgentinaLct.NoHolidays;
@@ -38,12 +40,15 @@ public sealed record LeaveContext
 public static class LeaveCompliance
 {
     public const string Argentina = "AR";
+    public const string Uruguay = "UY";
 
     public static bool AppliesArgentineLaw(string? countryCode)
         => string.Equals(countryCode, Argentina, StringComparison.OrdinalIgnoreCase);
 
     public static IReadOnlyList<string> Warnings(string? countryCode, LeaveContext c)
-        => AppliesArgentineLaw(countryCode) ? ArgentinaLct.LeaveWarnings(c) : [];
+        => AppliesArgentineLaw(countryCode) ? ArgentinaLct.LeaveWarnings(c)
+         : string.Equals(countryCode, Uruguay, StringComparison.OrdinalIgnoreCase) ? UruguayLeave.LeaveWarnings(c)
+         : [];
 }
 
 /// <summary>

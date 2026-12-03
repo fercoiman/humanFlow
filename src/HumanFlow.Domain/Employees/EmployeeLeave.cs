@@ -12,7 +12,11 @@ public enum LeaveType
     Marriage    = 6,
     Bereavement = 7,
     Unpaid      = 8,
-    Other       = 9
+    Other       = 9,
+    Adoption    = 10,
+    BloodDonation = 11,
+    MedicalExam = 12,
+    DisabilityCare = 13
 }
 
 /// <summary>Parentesco en la licencia por fallecimiento (LCT art. 158 c y d).</summary>
