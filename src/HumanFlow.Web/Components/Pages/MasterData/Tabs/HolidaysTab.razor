@@ -2,13 +2,12 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <select class="form-select form-select-sm" style="width:auto" aria-label="País" value="@_holidayCountry"
-                @onchange="e => ChangeHolidayCountry(e.Value?.ToString())">
+        <select class="form-select form-select-sm w-auto" aria-label="País" value="@_holidayCountry" @onchange="e => ChangeHolidayCountry(e.Value?.ToString())">
             @foreach (var c in TenantCountries.All)
             {
                 <option value="@c.Code">@c.Name</option>

@@ -7,7 +7,7 @@
     </div>
     @if (_appliesLct && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
     {
-        <div class="hf-legal-hint" style="margin-bottom:.75rem">
+        <div class="hf-legal-hint hf-mb-075">
             @VacationBalanceText(ArgentinaLct.DefaultVacationYear(DateOnly.FromDateTime(DateTime.Today)), null)
         </div>
     }
@@ -18,8 +18,8 @@
     }
     else if (Employee.Status == EmployeeStatus.OnLeave && openLeave is not null)
     {
-        <div class="hf-termination-panel" style="margin-bottom:1rem">
-            <div style="font-size:.875rem;margin-bottom:.75rem">
+        <div class="hf-termination-panel mb-3">
+            <div class="hf-text-body hf-mb-075">
                 De licencia por <strong>@LeaveText.TypeName(openLeave.Type)</strong> desde el @openLeave.StartDate.ToString("dd/MM/yyyy")
                 @if (openLeave.ExpectedReturnDate is DateOnly exp)
                 {
@@ -34,7 +34,7 @@
             </div>
             <div class="hf-form-grid">
                 <div>
-                    <label class="hf-field-label form-label">Fecha de reincorporación <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Fecha de reincorporación <span class="text-danger">*</span></label>
                     <HfInputDate TValue="DateOnly" @bind-Value="_returnDate" class="form-control form-control-sm" />
                 </div>
                 @if (!string.IsNullOrEmpty(_returnError))
@@ -42,21 +42,21 @@
                     <div class="hf-alert-error hf-form-grid-full">@_returnError</div>
                 }
             </div>
-            <div class="hf-form-actions" style="margin-top:.75rem">
+            <div class="hf-form-actions hf-mt-075">
                 <button class="btn btn-primary btn-sm" @onclick="SaveLeaveReturn">Registrar reincorporación</button>
             </div>
         </div>
     }
     @if (Can(Permissions.LeavesManage) && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
     {
-        <div class="hf-termination-panel" style="margin-bottom:1rem">
-            <h3 class="hf-section-title" style="font-size:1rem">@(Employee.Status == EmployeeStatus.OnLeave ? "Programar otra licencia" : "Iniciar o programar licencia")</h3>
-            <div style="font-size:.8125rem;color:var(--color-foreground-muted);margin-bottom:.5rem">
+        <div class="hf-termination-panel mb-3">
+            <h3 class="hf-section-title hf-text-md">@(Employee.Status == EmployeeStatus.OnLeave ? "Programar otra licencia" : "Iniciar o programar licencia")</h3>
+            <div class="hf-text-sm text-muted mb-2">
                 Con fecha de inicio futura queda programada: el empleado pasa a Licencia automáticamente ese día.
             </div>
             <div class="hf-form-grid">
                 <div>
-                    <label class="hf-field-label form-label">Tipo <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Tipo <span class="text-danger">*</span></label>
                     <InputSelect TValue="LeaveType" @bind-Value="_lf.Type" class="form-select form-select-sm">
                         @foreach (var t in Enum.GetValues<LeaveType>())
                         {
@@ -65,7 +65,7 @@
                     </InputSelect>
                 </div>
                 <div>
-                    <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Desde <span class="text-danger">*</span></label>
                     <HfInputDate TValue="DateOnly" @bind-Value="_lf.StartDate" class="form-control form-control-sm" />
                 </div>
                 <div>
@@ -93,7 +93,7 @@
                     <div class="hf-alert-error hf-form-grid-full">@_leaveError</div>
                 }
             </div>
-            <div class="hf-form-actions" style="margin-top:.75rem">
+            <div class="hf-form-actions hf-mt-075">
                 <button class="btn btn-primary btn-sm" @onclick="() => StartLeave()">@(_lf.StartDate > DateOnly.FromDateTime(DateTime.Today) ? "Programar licencia" : "Iniciar licencia")</button>
                 @if (_leaveWarnings.Count > 0)
                 {
@@ -104,14 +104,14 @@
     }
     else if (Can(Permissions.LeavesManage))
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem;margin-bottom:1rem">
+        <div class="hf-section-body text-muted hf-text-body mb-3">
             Solo se pueden registrar licencias para empleados activos.
         </div>
     }
 
     @if (Leaves.Count == 0)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Sin licencias registradas.</div>
+        <div class="hf-section-body text-muted hf-text-body">Sin licencias registradas.</div>
     }
     else
     {
@@ -131,11 +131,11 @@
                             @(l.ReturnDate?.ToString("dd/MM/yyyy") ?? "—")
                         </td>
                         <td>@LeaveDays(l)</td>
-                        <td style="color:var(--color-foreground-muted);font-size:.875rem">
+                        <td class="text-muted hf-text-body">
                             @l.Notes
                             @if (!string.IsNullOrEmpty(l.ComplianceNote))
                             {
-                                <div style="color:var(--color-warning)" title="@l.ComplianceNote">⚠ Excepción legal: @LeaveText.ComplianceReason(l.ComplianceNote)</div>
+                                <div class="hf-text-warning" title="@l.ComplianceNote">⚠ Excepción legal: @LeaveText.ComplianceReason(l.ComplianceNote)</div>
                             }
                         </td>
                         <td>
@@ -153,7 +153,7 @@
 
     @if (_editLeaveId is not null)
     {
-        <div class="hf-add-form" style="margin-top:1rem">
+        <div class="hf-add-form mt-3">
             <div class="hf-add-form-title">Editar licencia</div>
             <div class="hf-form-grid">
                 <div>
@@ -166,7 +166,7 @@
                     </InputSelect>
                 </div>
                 <div>
-                    <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Desde <span class="text-danger">*</span></label>
                     <HfInputDate TValue="DateOnly" @bind-Value="_lef.StartDate" class="form-control form-control-sm" />
                 </div>
                 <div>
@@ -198,7 +198,7 @@
                     <div class="hf-alert-error hf-form-grid-full">@_leaveEditError</div>
                 }
             </div>
-            <div class="hf-form-actions" style="margin-top:.75rem">
+            <div class="hf-form-actions hf-mt-075">
                 <button class="btn btn-primary btn-sm" @onclick="() => SaveLeaveEdit()">Guardar cambios</button>
                 @if (_editWarnings.Count > 0)
                 {

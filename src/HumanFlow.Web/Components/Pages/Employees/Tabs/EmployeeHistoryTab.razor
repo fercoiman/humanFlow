@@ -3,7 +3,7 @@
 <div class="hf-section">
     <div class="hf-section-header">
         <h2 class="hf-section-title">Historial en la empresa</h2>
-        <select class="form-select form-select-sm" style="width:auto" @bind="_timelineFilter">
+        <select class="form-select form-select-sm w-auto" @bind="_timelineFilter">
             <option value="">Todos los eventos</option>
             @foreach (var k in Enum.GetValues<TimelineKind>())
             {
@@ -15,7 +15,7 @@
     @{ var visible = Timeline.Where(t => _timelineFilter == "" || t.Kind.ToString() == _timelineFilter).ToList(); }
     @if (visible.Count == 0)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+        <div class="hf-section-body text-muted hf-text-body">
             No hay eventos registrados.
         </div>
     }
@@ -29,34 +29,34 @@
                 @foreach (var t in visible)
                 {
                     <tr>
-                        <td style="color:var(--color-foreground-muted)">@t.Date.ToString("dd/MM/yyyy")</td>
+                        <td class="text-muted">@t.Date.ToString("dd/MM/yyyy")</td>
                         <td><span class="@EmployeeLabels.TimelineKindClass(t.Kind)">@EmployeeLabels.TimelineKindName(t.Kind)</span></td>
                         <td>@t.Title</td>
-                        <td style="color:var(--color-foreground-muted);font-size:.875rem">@t.Detail</td>
+                        <td class="text-muted hf-text-body">@t.Detail</td>
                     </tr>
                 }
             </tbody>
         </table>
     }
-    <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.5rem">
+    <div class="hf-text-xs text-muted mt-2">
         Los cambios salariales muestran la variación respecto del ajuste anterior en ARS y en USD
         (al tipo de cambio registrado en cada ajuste)@(Can(Permissions.CompensationRead) ? "." : "; los montos solo los ven los roles con permiso de compensaciones.")
     </div>
 
     @if (Can(Permissions.EmployeesManage))
     {
-    <div style="margin-top:1.25rem">
+    <div class="hf-mt-125">
         @if (LinkedApplications.Count > 0)
         {
-            <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Postulaciones vinculadas</span>
+            <span class="hf-field-label text-uppercase hf-tracking-wide hf-text-xs">Postulaciones vinculadas</span>
             <div style="margin:.25rem 0 1rem">
                 @foreach (var la in LinkedApplications)
                 {
-                    <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-size:.875rem;margin-bottom:.25rem">
+                    <div class="d-flex gap-2 align-items-center flex-wrap hf-text-body mb-1">
                         <span>@la.Label</span>
                         @if (_unlinkAppId == la.Id)
                         {
-                            <span style="color:var(--color-foreground-muted)">¿Desvincular esta postulación del legajo?</span>
+                            <span class="text-muted">¿Desvincular esta postulación del legajo?</span>
                             <button class="btn btn-xs btn-danger" @onclick="() => UnlinkApplication(la.Id)">Sí, desvincular</button>
                             <button class="btn btn-xs btn-outline-secondary" @onclick="() => _unlinkAppId = null">Cancelar</button>
                         }
@@ -68,15 +68,15 @@
                 }
             </div>
         }
-        <span class="hf-field-label" style="text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">Vincular postulación</span>
+        <span class="hf-field-label text-uppercase hf-tracking-wide hf-text-xs">Vincular postulación</span>
         @if (LinkableApplications.Count == 0)
         {
-            <div style="font-size:.875rem;color:var(--color-foreground-muted)">No hay postulaciones sin legajo para vincular.</div>
+            <div class="hf-text-body text-muted">No hay postulaciones sin legajo para vincular.</div>
         }
         else
         {
-            <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.25rem">
-                <select class="form-select form-select-sm" style="width:auto;max-width:100%" @bind="_linkAppId">
+            <div class="d-flex gap-2 align-items-center flex-wrap mt-1">
+                <select class="form-select form-select-sm w-auto mw-100" @bind="_linkAppId">
                     <option value="">-- Seleccione una postulación --</option>
                     @foreach (var a in LinkableApplications)
                     {
@@ -85,13 +85,13 @@
                 </select>
                 <button class="btn-hf-secondary" disabled="@string.IsNullOrEmpty(_linkAppId)" @onclick="LinkApplication">Vincular</button>
             </div>
-            <div style="font-size:.75rem;color:var(--color-foreground-muted);margin-top:.25rem">
+            <div class="hf-text-xs text-muted mt-1">
                 Las marcadas con ★ tienen el mismo email que el legajo.
             </div>
         }
         @if (!string.IsNullOrEmpty(_linkError))
         {
-            <div class="hf-alert-error" style="margin-top:.5rem">@_linkError</div>
+            <div class="hf-alert-error mt-2">@_linkError</div>
         }
     </div>
     }

@@ -14,7 +14,7 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 @if (_loading)
@@ -61,16 +61,16 @@ else
 
     @if (_showForm)
     {
-        <div class="hf-section" style="margin-bottom:1.5rem">
+        <div class="hf-section mb-4">
             <div class="hf-add-form">
                 <p class="hf-add-form-title">Nueva requisición</p>
                 @if (!string.IsNullOrEmpty(_formError))
                 {
-                    <div class="hf-alert-error" style="margin-bottom:.75rem">@_formError</div>
+                    <div class="hf-alert-error hf-mb-075">@_formError</div>
                 }
                 <div class="hf-form-grid">
                     <div class="hf-form-grid-full">
-                        <label class="hf-field-label form-label">Título del puesto <span style="color:var(--color-destructive)">*</span></label>
+                        <label class="hf-field-label form-label">Título del puesto <span class="text-danger">*</span></label>
                         <input class="form-control form-control-sm" @bind="_nf.Title" placeholder="Ej: Analista de RRHH Senior" />
                     </div>
                     <div>
@@ -110,9 +110,9 @@ else
                         <label class="hf-field-label form-label">Fecha de apertura</label>
                         <HfInputDate TValue="DateOnly?" @bind-Value="_nf.OpenDate" class="form-control form-control-sm" />
                     </div>
-                    <div style="display:flex;align-items:center;gap:.5rem;padding-top:1.25rem">
+                    <div class="d-flex align-items-center gap-2 hf-pt-125">
                         <input class="form-check-input" type="checkbox" id="chkRemote" @bind="_nf.IsRemote" />
-                        <label class="hf-field-label" for="chkRemote" style="margin:0">Posición remota</label>
+                        <label class="hf-field-label m-0" for="chkRemote">Posición remota</label>
                     </div>
                 </div>
                 <div class="hf-form-actions">
@@ -126,7 +126,7 @@ else
     <div class="hf-section">
         @if (_requisitions.Count == 0)
         {
-            <div class="hf-section-body" style="padding:3rem;text-align:center;color:var(--color-foreground-muted)">
+            <div class="hf-section-body p-5 text-center text-muted">
                 No hay requisiciones. Crea la primera con el botón de arriba.
             </div>
         }
@@ -139,8 +139,8 @@ else
                             <th>N° / Puesto</th>
                             <th>Área</th>
                             <th>Prioridad</th>
-                            <th style="text-align:center">Vacantes</th>
-                            <th style="text-align:center">Candidatos</th>
+                            <th class="text-center">Vacantes</th>
+                            <th class="text-center">Candidatos</th>
                             <th>Apertura</th>
                             <th>Estado</th>
                             <th></th>
@@ -154,22 +154,21 @@ else
                                 <td>
                                     <div>
                                         <span class="hf-emp-number">@req.RequisitionNumber</span>
-                                        <span style="font-weight:600;margin-left:.5rem">@req.Title</span>
+                                        <span class="fw-semibold ms-2">@req.Title</span>
                                     </div>
                                     @if (req.IsRemote)
                                     {
-                                        <span class="hf-badge hf-badge-neutral" style="font-size:.7rem;margin-top:.25rem;display:inline-block">Remoto</span>
+                                        <span class="hf-badge hf-badge-neutral hf-text-xs mt-1 d-inline-block">Remoto</span>
                                     }
                                 </td>
-                                <td style="color:var(--color-foreground-muted)">@GetUnitName(req.OrganizationUnitId)</td>
+                                <td class="text-muted">@GetUnitName(req.OrganizationUnitId)</td>
                                 <td><span class="@PriorityClass(req.Priority)">@PriorityLabel(req.Priority)</span></td>
-                                <td style="text-align:center;color:var(--color-foreground-muted)">@req.VacanciesCount</td>
-                                <td style="text-align:center;color:var(--color-foreground-muted)">@count</td>
-                                <td style="color:var(--color-foreground-muted)">@(req.OpenDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                <td class="text-center text-muted">@req.VacanciesCount</td>
+                                <td class="text-center text-muted">@count</td>
+                                <td class="text-muted">@(req.OpenDate?.ToString("dd/MM/yyyy") ?? "—")</td>
                                 <td><span class="@ReqStatusClass(req.Status)">@ReqStatusLabel(req.Status)</span></td>
-                                <td style="text-align:right">
-                                    <a class="btn-hf-secondary" href="/recruitment/@req.Id"
-                                       style="padding:.25rem .75rem;font-size:.75rem;text-decoration:none;display:inline-block">Ver</a>
+                                <td class="text-end">
+                                    <a class="btn-hf-secondary btn-xs text-decoration-none" href="/recruitment/@req.Id">Ver</a>
                                 </td>
                             </tr>
                         }

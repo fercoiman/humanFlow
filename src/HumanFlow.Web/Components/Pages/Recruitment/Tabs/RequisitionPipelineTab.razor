@@ -3,7 +3,7 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 <div class="hf-section">
@@ -20,15 +20,15 @@
     <div class="hf-section-body">
         @if (_showCandidateForm)
         {
-            <div class="hf-add-form" style="margin-bottom:1.5rem">
+            <div class="hf-add-form mb-4">
                 <p class="hf-add-form-title">Nuevo candidato</p>
                 <div class="hf-form-grid">
                     <div>
-                        <label class="hf-field-label form-label">Nombre <span style="color:var(--color-destructive)">*</span></label>
+                        <label class="hf-field-label form-label">Nombre <span class="text-danger">*</span></label>
                         <input class="form-control form-control-sm" @bind="_cf.FirstName" />
                     </div>
                     <div>
-                        <label class="hf-field-label form-label">Apellido <span style="color:var(--color-destructive)">*</span></label>
+                        <label class="hf-field-label form-label">Apellido <span class="text-danger">*</span></label>
                         <input class="form-control form-control-sm" @bind="_cf.LastName" />
                     </div>
                     <div>
@@ -85,7 +85,7 @@
 
         @if (Applications.Count == 0 && !_showCandidateForm)
         {
-            <div style="padding:3rem;text-align:center;color:var(--color-foreground-muted)">
+            <div class="p-5 text-center text-muted">
                 No hay candidatos en este pipeline. Usa "+ Agregar candidato" para comenzar.
             </div>
         }
@@ -100,7 +100,7 @@
                             <th>Fuente</th>
                             <th>Fecha</th>
                             <th>Estado</th>
-                            <th style="text-align:center">Entrevistas</th>
+                            <th class="text-center">Entrevistas</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -113,19 +113,19 @@
 
                             <tr>
                                 <td>
-                                    <div style="font-weight:600">@(cand?.FullName ?? "—")</div>
+                                    <div class="fw-semibold">@(cand?.FullName ?? "—")</div>
                                     @if (!string.IsNullOrEmpty(cand?.Email))
                                     {
-                                        <div style="font-size:.8125rem;color:var(--color-foreground-muted)">@cand.Email</div>
+                                        <div class="hf-text-sm text-muted">@cand.Email</div>
                                     }
                                 </td>
                                 <td>
                                     <span class="hf-badge hf-badge-neutral">@SourceLabel(cand?.Source ?? CandidateSource.Other)</span>
                                 </td>
-                                <td style="color:var(--color-foreground-muted)">@app.ApplicationDate.ToString("dd/MM/yyyy")</td>
+                                <td class="text-muted">@app.ApplicationDate.ToString("dd/MM/yyyy")</td>
                                 <td><span class="@AppStatusClass(app.Status)">@AppStatusLabel(app.Status)</span></td>
-                                <td style="text-align:center;color:var(--color-foreground-muted)">@ivList.Count</td>
-                                <td style="text-align:right">
+                                <td class="text-center text-muted">@ivList.Count</td>
+                                <td class="text-end">
                                     <button class="btn-hf-secondary btn-xs"
                                             @onclick="() => ToggleApp(app.Id)">
                                         @(isExp ? "Cerrar" : "Ver")
@@ -136,12 +136,11 @@
                             @if (isExp)
                             {
                                 <tr>
-                                    <td colspan="6" style="padding:0">
+                                    <td class="p-0" colspan="6">
                                         <div class="hf-review-detail">
-                                            <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;flex-wrap:wrap">
-                                                <span class="hf-field-label" style="margin:0;white-space:nowrap">Estado</span>
-                                                <select class="form-select form-select-sm" style="width:auto" disabled="@(!Can(Permissions.RecruitmentManage))"
-                                                        @onchange="async e => { if (e.Value != null) await UpdateAppStatus(app.Id, Enum.Parse<JobApplicationStatus>(e.Value.ToString()!)); }">
+                                            <div class="d-flex align-items-center hf-gap-075 mb-3 flex-wrap">
+                                                <span class="hf-field-label m-0 text-nowrap">Estado</span>
+                                                <select class="form-select form-select-sm w-auto" disabled="@(!Can(Permissions.RecruitmentManage))" @onchange="async e => { if (e.Value != null) await UpdateAppStatus(app.Id, Enum.Parse<JobApplicationStatus>(e.Value.ToString()!)); }">
                                                     @foreach (var s in Enum.GetValues<JobApplicationStatus>())
                                                     {
                                                         <option value="@s" selected="@(s == app.Status)">@AppStatusLabel(s)</option>
@@ -149,21 +148,21 @@
                                                 </select>
                                                 @if (!string.IsNullOrEmpty(app.Notes))
                                                 {
-                                                    <span style="font-size:.8125rem;color:var(--color-foreground-muted);font-style:italic">@app.Notes</span>
+                                                    <span class="hf-text-sm text-muted fst-italic">@app.Notes</span>
                                                 }
                                             </div>
 
                                             @if (app.Status == JobApplicationStatus.Hired && Can(Permissions.RecruitmentManage) && Can(Permissions.EmployeesManage))
                                             {
-                                                <div class="hf-termination-panel" style="margin-bottom:1rem">
+                                                <div class="hf-termination-panel mb-3">
                                                     @if (app.HiredEmployeeId is Guid hiredId)
                                                     {
                                                         var hiredEmp = Employees.FirstOrDefault(e => e.Id == hiredId);
-                                                        <span class="hf-field-label" style="margin:0">Legajo:</span>
+                                                        <span class="hf-field-label m-0">Legajo:</span>
                                                         <a href="employees/@hiredId">@(hiredEmp?.FullName ?? "ver legajo") @(hiredEmp is null ? "" : $"({hiredEmp.EmployeeNumber})")</a>
                                                         @if (_unlinkConfirmAppId == app.Id)
                                                         {
-                                                            <span style="font-size:.8125rem;color:var(--color-foreground-muted);margin-left:.75rem">¿Desvincular el legajo de esta postulación?</span>
+                                                            <span class="hf-text-sm text-muted hf-ms-075">¿Desvincular el legajo de esta postulación?</span>
                                                             <button class="btn btn-xs btn-danger ms-1" @onclick="() => UnlinkHiredEmployee(app.Id)">Sí, desvincular</button>
                                                             <button class="btn btn-xs btn-outline-secondary ms-1" @onclick="() => _unlinkConfirmAppId = null">Cancelar</button>
                                                         }
@@ -175,18 +174,17 @@
                                                     else
                                                     {
                                                         var sameEmail = SameEmailEmployee(cand);
-                                                        <div style="font-size:.875rem;margin-bottom:.5rem">Candidato contratado sin legajo vinculado.</div>
+                                                        <div class="hf-text-body mb-2">Candidato contratado sin legajo vinculado.</div>
                                                         @if (sameEmail is not null)
                                                         {
-                                                            <div class="hf-termination-warning" style="margin-bottom:.5rem">
+                                                            <div class="hf-termination-warning mb-2">
                                                                 Ya existe el legajo <strong>@sameEmail.FullName (@sameEmail.EmployeeNumber)</strong> con el mismo email. Si es la misma persona, vincúlelo en lugar de crear uno nuevo.
                                                             </div>
                                                         }
-                                                        <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+                                                        <div class="d-flex gap-2 align-items-center flex-wrap">
                                                             <button class="btn btn-primary btn-sm" @onclick="() => CreateEmployeeFromCandidate(app.Id)">Crear legajo desde el candidato</button>
-                                                            <span style="font-size:.8125rem;color:var(--color-foreground-muted)">o</span>
-                                                            <select class="form-select form-select-sm" style="width:auto"
-                                                                    @onchange="e => _hireLinkSelection[app.Id] = e.Value?.ToString() ?? string.Empty">
+                                                            <span class="hf-text-sm text-muted">o</span>
+                                                            <select class="form-select form-select-sm w-auto" @onchange="e => _hireLinkSelection[app.Id] = e.Value?.ToString() ?? string.Empty">
                                                                 <option value="">-- Vincular legajo existente --</option>
                                                                 @foreach (var emp in Employees)
                                                                 {
@@ -197,7 +195,7 @@
                                                         </div>
                                                         @if (_hireErrorAppId == app.Id && !string.IsNullOrEmpty(_hireError))
                                                         {
-                                                            <div class="hf-alert-error" style="margin-top:.5rem">@_hireError</div>
+                                                            <div class="hf-alert-error mt-2">@_hireError</div>
                                                         }
                                                     }
                                                 </div>
@@ -205,20 +203,20 @@
 
                                             @if (!string.IsNullOrEmpty(cand?.Phone) || !string.IsNullOrEmpty(cand?.LinkedInUrl))
                                             {
-                                                <div style="margin-bottom:1rem;display:flex;gap:1.5rem;font-size:.875rem">
+                                                <div class="mb-3 d-flex gap-4 hf-text-body">
                                                     @if (!string.IsNullOrEmpty(cand?.Phone))
                                                     {
-                                                        <span><span class="hf-field-label" style="margin:0">Tel:</span> @cand.Phone</span>
+                                                        <span><span class="hf-field-label m-0">Tel:</span> @cand.Phone</span>
                                                     }
                                                     @if (!string.IsNullOrEmpty(cand?.LinkedInUrl))
                                                     {
-                                                        <span><span class="hf-field-label" style="margin:0">LinkedIn:</span> @cand.LinkedInUrl</span>
+                                                        <span><span class="hf-field-label m-0">LinkedIn:</span> @cand.LinkedInUrl</span>
                                                     }
                                                 </div>
                                             }
 
-                                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
-                                                <span class="hf-field-label" style="margin:0;text-transform:uppercase;letter-spacing:.05em;font-size:.75rem">
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <span class="hf-field-label m-0 text-uppercase hf-tracking-wide hf-text-xs">
                                                     Entrevistas (@ivList.Count)
                                                 </span>
                                                 @if (_interviewFormAppId != app.Id)
@@ -235,7 +233,7 @@
 
                                             @if (ivList.Count > 0)
                                             {
-                                                <table class="hf-table" style="margin-bottom:1rem">
+                                                <table class="hf-table mb-3">
                                                     <thead>
                                                         <tr>
                                                             <th>Tipo</th>
@@ -250,28 +248,28 @@
                                                         {
                                                             <tr>
                                                                 <td>
-                                                                    <span class="hf-badge hf-badge-neutral" style="font-size:.7rem">@IntTypeLabel(iv.Type)</span>
+                                                                    <span class="hf-badge hf-badge-neutral hf-text-xs">@IntTypeLabel(iv.Type)</span>
                                                                 </td>
-                                                                <td style="color:var(--color-foreground-muted)">@(iv.ScheduledDate?.ToString("dd/MM/yyyy") ?? "—")</td>
-                                                                <td style="color:var(--color-foreground-muted)">@GetEmployeeName(iv.InterviewerEmployeeId)</td>
+                                                                <td class="text-muted">@(iv.ScheduledDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                                                <td class="text-muted">@GetEmployeeName(iv.InterviewerEmployeeId)</td>
                                                                 <td>
-                                                                    <span class="@IntStatusClass(iv.Status)" style="font-size:.75rem">@IntStatusLabel(iv.Status)</span>
+                                                                    <span class="@IntStatusClass(iv.Status) hf-text-xs">@IntStatusLabel(iv.Status)</span>
                                                                 </td>
                                                                 <td>
                                                                     @if (iv.Rating.HasValue)
                                                                     {
-                                                                        <span class="hf-badge hf-badge-primary" style="font-size:.7rem">★ @iv.Rating</span>
+                                                                        <span class="hf-badge hf-badge-primary hf-text-xs">★ @iv.Rating</span>
                                                                     }
                                                                     else
                                                                     {
-                                                                        <span style="color:var(--color-foreground-muted)">—</span>
+                                                                        <span class="text-muted">—</span>
                                                                     }
                                                                 </td>
                                                             </tr>
                                                             @if (!string.IsNullOrEmpty(iv.Feedback))
                                                             {
                                                                 <tr>
-                                                                    <td colspan="5" style="padding:.25rem 1rem .5rem;font-size:.8125rem;color:var(--color-foreground-muted);font-style:italic;background:var(--color-muted)">
+                                                                    <td class="hf-text-sm text-muted fst-italic" colspan="5" style="padding:.25rem 1rem .5rem;background:var(--color-muted)">
                                                                         @iv.Feedback
                                                                     </td>
                                                                 </tr>

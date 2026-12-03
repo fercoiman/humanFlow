@@ -14,7 +14,7 @@
 
     @if (Contacts.Count == 0 && !_showContactForm)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+        <div class="hf-section-body text-muted hf-text-body">
             Sin contactos personales registrados.
         </div>
     }
@@ -29,11 +29,11 @@
                         @EmployeeLabels.Relationship(c.Relationship)
                         @if (c.IsPrimaryEmergencyContact)
                         {
-                            <span class="hf-badge hf-badge-danger" style="margin-left:.375rem;font-size:.625rem">Emergencia</span>
+                            <span class="hf-badge hf-badge-danger ms-1 hf-text-xs">Emergencia</span>
                         }
                         else if (c.IsEmergencyContact)
                         {
-                            <span class="hf-badge hf-badge-warning" style="margin-left:.375rem;font-size:.625rem">Emergencia</span>
+                            <span class="hf-badge hf-badge-warning ms-1 hf-text-xs">Emergencia</span>
                         }
                     </div>
                     @if (!string.IsNullOrEmpty(c.Phone))
@@ -52,7 +52,7 @@
                     }
                     @if (!string.IsNullOrEmpty(c.Notes))
                     {
-                        <div style="font-size:.8125rem;color:var(--color-foreground-subtle);font-style:italic;margin-top:.125rem">@c.Notes</div>
+                        <div class="hf-text-sm fst-italic mt-1" style="color:var(--color-foreground-subtle)">@c.Notes</div>
                     }
                 </div>
             }
@@ -65,7 +65,7 @@
             <p class="hf-add-form-title">Agregar contacto personal</p>
             <div class="hf-form-grid">
                 <div>
-                    <label class="hf-field-label form-label">Nombre completo <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Nombre completo <span class="text-danger">*</span></label>
                     <input class="form-control form-control-sm" @bind="_cf.FullName" />
                 </div>
                 <div>
@@ -85,14 +85,14 @@
                     <label class="hf-field-label form-label">Email</label>
                     <input class="form-control form-control-sm" type="email" @bind="_cf.Email" />
                 </div>
-                <div style="display:flex;flex-direction:column;gap:.5rem;justify-content:flex-end">
+                <div class="d-flex gap-2 justify-content-end" style="flex-direction:column">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="chkEmergency" @bind="_cf.IsEmergencyContact" />
-                        <label class="form-check-label" for="chkEmergency" style="font-size:.875rem">Contacto de emergencia</label>
+                        <label class="form-check-label hf-text-body" for="chkEmergency">Contacto de emergencia</label>
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="chkPrimary" @bind="_cf.IsPrimaryEmergencyContact" />
-                        <label class="form-check-label" for="chkPrimary" style="font-size:.875rem">Principal de emergencia</label>
+                        <label class="form-check-label hf-text-body" for="chkPrimary">Principal de emergencia</label>
                     </div>
                 </div>
                 <div class="hf-form-grid-full">

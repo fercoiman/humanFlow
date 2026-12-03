@@ -1254,6 +1254,25 @@ a, .btn-link {
 .text-muted { color: var(--color-foreground-muted) !important; }
 .text-danger { color: #B91C1C !important; }
 
+/* ─── Escala de texto y utilidades propias ─────────────
+   Reemplazan los estilos escritos a mano en las pantallas. El resto del
+   espaciado y layout usa las utilidades de Bootstrap (mb-3, d-flex, gap-2…). */
+.hf-text-md   { font-size: 1rem !important; }
+.hf-text-body { font-size: .875rem !important; }
+.hf-text-sm   { font-size: .8125rem !important; }
+.hf-text-xs   { font-size: .75rem !important; }
+.hf-text-warning { color: #B45309 !important; }
+.hf-tracking-wide { letter-spacing: .05em !important; }
+.hf-pre-wrap  { white-space: pre-wrap !important; }
+.hf-pre-line  { white-space: pre-line !important; }
+.hf-faded     { opacity: .4 !important; }
+.hf-mt-075 { margin-top: .75rem !important; }
+.hf-mb-075 { margin-bottom: .75rem !important; }
+.hf-ms-075 { margin-left: .75rem !important; }
+.hf-mt-125 { margin-top: 1.25rem !important; }
+.hf-pt-125 { padding-top: 1.25rem !important; }
+.hf-gap-075 { gap: .75rem !important; }
+
 /* Formulario de alta en línea: tarjeta blanca, sin franja de color */
 .hf-add-form {
   background: var(--color-surface);

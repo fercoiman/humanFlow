@@ -14,7 +14,7 @@
 
     @if (Reviews.Count == 0 && !_showReviewForm)
     {
-        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">
+        <div class="hf-section-body text-muted hf-text-body">
             Sin evaluaciones de desempeño registradas.
         </div>
     }
@@ -37,12 +37,12 @@
                     {
                         var isExpanded = _expandedReviewId == rev.Id;
                         <tr>
-                            <td style="font-weight:600">@rev.PeriodLabel</td>
-                            <td style="color:var(--color-foreground-muted)">@rev.ReviewDate.ToString("dd/MM/yyyy")</td>
-                            <td style="color:var(--color-foreground-muted)">@GetEmployeeName(rev.ReviewerEmployeeId)</td>
+                            <td class="fw-semibold">@rev.PeriodLabel</td>
+                            <td class="text-muted">@rev.ReviewDate.ToString("dd/MM/yyyy")</td>
+                            <td class="text-muted">@GetEmployeeName(rev.ReviewerEmployeeId)</td>
                             <td><span class="@EmployeeLabels.RatingClass(rev.OverallRating)">@EmployeeLabels.Rating(rev.OverallRating)</span></td>
                             <td><span class="@EmployeeLabels.ReviewStatusClass(rev.Status)">@EmployeeLabels.ReviewStatusName(rev.Status)</span></td>
-                            <td style="text-align:right">
+                            <td class="text-end">
                                 <button class="btn-hf-secondary btn-xs"
                                         @onclick="() => ToggleReview(rev.Id)">
                                     @(isExpanded ? "Cerrar" : "Ver detalles")
@@ -52,9 +52,9 @@
                         @if (isExpanded)
                         {
                             <tr>
-                                <td colspan="6" style="padding:0">
+                                <td class="p-0" colspan="6">
                                     <div class="hf-review-detail">
-                                        <div class="hf-field-grid" style="padding:0">
+                                        <div class="hf-field-grid p-0">
                                             @if (!string.IsNullOrEmpty(rev.StrengthsNotes))
                                             {
                                                 <div class="hf-field hf-form-grid-full">
@@ -138,7 +138,7 @@
                     </div>
                 }
                 <div>
-                    <label class="hf-field-label form-label">Fecha de evaluación <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Fecha de evaluación <span class="text-danger">*</span></label>
                     <HfInputDate TValue="DateOnly" @bind-Value="_rf.ReviewDate" class="form-control form-control-sm" />
                 </div>
                 <div>
@@ -152,7 +152,7 @@
                     </select>
                 </div>
                 <div>
-                    <label class="hf-field-label form-label">Calificación global <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Calificación global <span class="text-danger">*</span></label>
                     <InputSelect TValue="ReviewRating" @bind-Value="_rf.OverallRating" class="form-select form-select-sm">
                         @foreach (var r in Enum.GetValues<ReviewRating>())
                         {

@@ -18,7 +18,7 @@
 
 @if (_permissionError is not null)
 {
-    <div class="hf-alert-error" style="margin-bottom:1rem">@_permissionError</div>
+    <div class="hf-alert-error mb-3">@_permissionError</div>
 }
 
 @if (_loading)
@@ -35,8 +35,8 @@ else if (_employee is null)
 else
 {
     <!-- ── Header ─────────────────────────────────────────── -->
-    <div style="margin-bottom:.75rem">
-        <a href="employees" style="font-size:.8125rem;color:var(--color-foreground-muted);text-decoration:none">
+    <div class="hf-mb-075">
+        <a class="hf-text-sm text-muted text-decoration-none" href="employees">
             ← Legajos
         </a>
     </div>
@@ -71,14 +71,14 @@ else
     <!-- ── Activación (legajo en Borrador) ───────────────── -->
     @if (_employee.Status == EmployeeStatus.Draft && Can(Permissions.EmployeesManage))
     {
-        <div class="hf-termination-panel" style="margin-bottom:1rem">
-            <h2 class="hf-section-title" style="font-size:1rem">Activar legajo</h2>
-            <div style="font-size:.875rem;color:var(--color-foreground-muted);margin-bottom:.75rem">
+        <div class="hf-termination-panel mb-3">
+            <h2 class="hf-section-title hf-text-md">Activar legajo</h2>
+            <div class="hf-text-body text-muted hf-mb-075">
                 El legajo está en Borrador. Al activarlo queda registrado el ingreso y el puesto inicial.
             </div>
             <div class="hf-form-grid">
                 <div>
-                    <label class="hf-field-label form-label">Fecha de ingreso <span style="color:var(--color-destructive)">*</span></label>
+                    <label class="hf-field-label form-label">Fecha de ingreso <span class="text-danger">*</span></label>
                     <HfInputDate TValue="DateOnly?" @bind-Value="_af.HireDate" class="form-control form-control-sm" />
                 </div>
                 <div>
@@ -106,7 +106,7 @@ else
                     <div class="hf-alert-error hf-form-grid-full">@_activationError</div>
                 }
             </div>
-            <div class="hf-form-actions" style="margin-top:.75rem">
+            <div class="hf-form-actions hf-mt-075">
                 <button class="btn btn-primary btn-sm" @onclick="ActivateEmployee">Activar legajo</button>
             </div>
         </div>
