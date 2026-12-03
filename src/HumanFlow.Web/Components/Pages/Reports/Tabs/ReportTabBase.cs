@@ -15,6 +15,14 @@ public abstract class ReportTabBase : ComponentBase
     /// <summary>Licencias y vacaciones (solo las pestañas que las usan).</summary>
     [Parameter] public LeaveReport Leaves { get; set; } = default!;
 
+    /// <summary>Sueldos (solo con "Ver compensaciones").</summary>
+    [Parameter] public CompensationReport Compensation { get; set; } = default!;
+
+    protected static string Money(decimal value, HumanFlow.Domain.Employees.Currency currency)
+        => $"{HumanFlow.Domain.Employees.Currencies.Symbol(currency)} {value.ToString("N0", Es)}";
+
+    protected static string Usd(decimal value) => $"USD {value.ToString("N0", Es)}";
+
     /// <summary>Descarga un archivo (nombre, contenido); la página verifica el permiso antes.</summary>
     [Parameter, EditorRequired] public Func<string, byte[], Task> Download { get; set; } = default!;
 

@@ -1,0 +1,68 @@
+@* Sueldos por puesto a una fecha: mínimo, promedio y máximo (por moneda local) *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-pos-date">Sueldos al</label>
+                <input id="rp-pos-date" type="date" class="form-control form-control-sm" @bind="_date" />
+            </div>
+        </div>
+        <p class="hf-text-xs text-muted hf-mt-075 mb-0">Puesto que cada empleado tenía a esa fecha. Un mismo puesto con empleados en distintas monedas locales aparece una vez por moneda.</p>
+    </div>
+</div>
+
+@{ var rows = Compensation.ByPosition(_date); }
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Sueldo promedio en USD por puesto al @F(_date)</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Sueldo promedio en USD por puesto" ValueFormat="N0" Suffix=" USD"
+                  Points="@rows.Select(r => new ChartPoint(Label(rows, r), r.AvgUsd)).OrderByDescending(p => p.Value).ToList()" />
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hay sueldos cargados para los activos a esa fecha.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Puesto</th><th>Moneda</th><th class="text-end">Empleados</th><th class="text-end">Mínimo</th><th class="text-end">Promedio</th><th class="text-end">Máximo</th><th class="text-end">Promedio USD</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td>@r.Position</td>
+                            <td>@r.LocalCurrency</td>
+                            <td class="text-end">@r.Employees</td>
+                            <td class="text-end text-nowrap">@Money(r.MinLocal, r.LocalCurrency)</td>
+                            <td class="text-end text-nowrap">@Money(r.AvgLocal, r.LocalCurrency)</td>
+                            <td class="text-end text-nowrap">@Money(r.MaxLocal, r.LocalCurrency)</td>
+                            <td class="text-end text-nowrap">@Usd(r.AvgUsd)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _date = Today;
+
+    private static string Label(IReadOnlyList<PositionPayRow> rows, PositionPayRow r)
+        => rows.Count(x => x.Position == r.Position) > 1 ? $"{r.Position} ({r.LocalCurrency})" : r.Position;
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Por puesto", $"Sueldos por puesto al {F(_date)}",
+            ["Puesto", "Moneda local", "Empleados", "Mínimo", "Promedio", "Máximo", "Mínimo USD", "Promedio USD", "Máximo USD"],
+            Compensation.ByPosition(_date).Select(r => (IReadOnlyList<object?>)[r.Position, r.LocalCurrency.ToString(), r.Employees,
+                r.MinLocal, r.AvgLocal, r.MaxLocal, r.MinUsd, r.AvgUsd, r.MaxUsd]));
+        return Download($"informe-sueldos-por-puesto-{_date:yyyyMMdd}.xlsx", bytes);
+    }
+}

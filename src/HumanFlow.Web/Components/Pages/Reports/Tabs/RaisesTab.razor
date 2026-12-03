@@ -1,0 +1,80 @@
+@* Aumentos de sueldo de un período (sin el sueldo de ingreso), con su porcentaje en moneda local y en USD *@
+<div class="hf-section mb-4">
+    <div class="hf-add-form">
+        <div class="hf-form-grid">
+            <div>
+                <label class="hf-field-label form-label" for="rp-raise-from">Desde</label>
+                <input id="rp-raise-from" type="date" class="form-control form-control-sm" @bind="_from" />
+            </div>
+            <div>
+                <label class="hf-field-label form-label" for="rp-raise-to">Hasta</label>
+                <input id="rp-raise-to" type="date" class="form-control form-control-sm" @bind="_to" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@{
+    var rows = Compensation.Raises(_from, _to);
+    var withLocal = rows.Where(r => r.LocalPercent is not null).ToList();
+    var byReason = rows.GroupBy(r => r.Reason).Select(g => new ChartPoint(g.Key, Math.Round(g.Average(r => r.UsdPercent), 1)))
+        .OrderByDescending(p => p.Value).ToList();
+}
+<div class="hf-kpi-grid mb-4">
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Cambios de sueldo</div><div class="hf-kpi-value">@rows.Count</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Aumento promedio en moneda local</div><div class="hf-kpi-value">@(withLocal.Count == 0 ? "—" : Pct(Math.Round(withLocal.Average(r => r.LocalPercent!.Value), 1)))</div></div>
+    <div class="hf-kpi-card"><div class="hf-kpi-label">Aumento promedio en USD</div><div class="hf-kpi-value">@(rows.Count == 0 ? "—" : Pct(Math.Round(rows.Average(r => r.UsdPercent), 1)))</div></div>
+</div>
+
+<div class="hf-section">
+    <div class="d-flex justify-content-between align-items-center p-3">
+        <span class="hf-text-md">Aumento promedio en USD por motivo</span>
+        <button class="btn-hf-secondary btn-sm" disabled="@(rows.Count == 0)" @onclick="Export">Exportar a Excel</button>
+    </div>
+    <div class="px-3 pb-3">
+        <BarChart Title="Aumento promedio en USD por motivo" Points="byReason" ValueFormat="0.0" Suffix=" %" />
+    </div>
+    @if (rows.Count == 0)
+    {
+        <div class="hf-section-body p-5 text-center text-muted">No hubo cambios de sueldo en el período.</div>
+    }
+    else
+    {
+        <div class="hf-table-wrapper">
+            <table class="hf-table">
+                <thead>
+                    <tr><th>Legajo</th><th>Nombre</th><th>Vigente desde</th><th>Motivo</th><th class="text-end">Anterior</th><th class="text-end">Nuevo</th><th class="text-end">% local</th><th class="text-end">% USD</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td><span class="hf-table-code">@r.EmployeeNumber</span></td>
+                            <td>@r.Name</td>
+                            <td class="text-nowrap">@F(r.EffectiveDate)</td>
+                            <td>@r.Reason</td>
+                            <td class="text-end text-nowrap">@Money(r.PreviousLocal, r.LocalCurrency)</td>
+                            <td class="text-end text-nowrap">@Money(r.NewLocal, r.LocalCurrency)</td>
+                            <td class="text-end">@(r.LocalPercent is decimal p ? Pct(p) : "—")</td>
+                            <td class="text-end">@Pct(r.UsdPercent)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _from = new(Today.Year, 1, 1);
+    private DateOnly _to = Today;
+
+    private Task Export()
+    {
+        var bytes = ReportExport.ToXlsx("Aumentos", $"Cambios de sueldo del {F(_from)} al {F(_to)}",
+            ["Legajo", "Nombre", "Vigente desde", "Motivo", "Moneda local", "Anterior", "Nuevo", "% local", "Anterior USD", "Nuevo USD", "% USD"],
+            Compensation.Raises(_from, _to).Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.EffectiveDate, r.Reason,
+                r.LocalCurrency.ToString(), r.PreviousLocal, r.NewLocal, r.LocalPercent, r.PreviousUsd, r.NewUsd, r.UsdPercent]));
+        return Download($"informe-aumentos-{_from:yyyyMMdd}-{_to:yyyyMMdd}.xlsx", bytes);
+    }
+}
