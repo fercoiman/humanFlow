@@ -102,11 +102,12 @@ else
             return;
         }
         // Una sola carga: las pestañas calculan en memoria sobre esta foto
+        var report = await HeadcountReport.LoadAsync(DbContext, access.Actor.TenantId);
         _leaves = await LeaveReport.LoadAsync(DbContext, access.Actor.TenantId);
-        _recruitment = await RecruitmentReport.LoadAsync(DbContext, access.Actor.TenantId);
+        _recruitment = await RecruitmentReport.LoadAsync(DbContext, access.Actor.TenantId, report);
         if (access.Can(Permissions.CompensationRead))
-            _compensation = await CompensationReport.LoadAsync(DbContext, access.Actor.TenantId);
-        _report = await HeadcountReport.LoadAsync(DbContext, access.Actor.TenantId);
+            _compensation = await CompensationReport.LoadAsync(DbContext, access.Actor.TenantId, report);
+        _report = report; // al final: la página muestra las pestañas cuando todo está cargado
     }
 
     private async Task Download(string fileName, byte[] content)

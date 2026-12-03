@@ -138,6 +138,10 @@ public sealed class HeadcountReport
     internal IReadOnlyList<EmploymentPeriod> PeriodsOf(Guid employeeId)
         => _people.FirstOrDefault(p => p.Employee.Id == employeeId)?.Periods ?? [];
 
+    /// <summary>Área del legajo en una fecha (según el historial de puestos).</summary>
+    internal string UnitAt(Guid employeeId, DateOnly at)
+        => _people.FirstOrDefault(p => p.Employee.Id == employeeId) is { } person ? PlaceAt(person, at).Unit : Unassigned;
+
     public IReadOnlyList<GroupRow> ByUnit(DateOnly at)
         => Group(ActiveOn(at).Select(p => PlaceAt(p, at).Unit));
 

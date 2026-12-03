@@ -187,6 +187,38 @@ public sealed class RecruitmentReportTests
     }
 
     [Fact]
+    public async Task ratings_by_unit_use_the_unit_at_year_end()
+    {
+        var c = await Setup();
+        var finance = new OrganizationUnit { TenantId = c.Tenant, Name = "Finanzas" };
+        c.Db.OrganizationUnits.Add(finance);
+        var moved = c.Hire(D(2024, 1, 1));
+        moved.OrganizationUnitId = finance.Id; // hoy está en Finanzas
+        c.Db.PositionHistories.AddRange(
+            new PositionHistory { TenantId = c.Tenant, EmployeeId = moved.Id, OrganizationUnitId = c.Sales.Id, StartDate = D(2024, 1, 1), EndDate = D(2026, 2, 28) },
+            new PositionHistory { TenantId = c.Tenant, EmployeeId = moved.Id, OrganizationUnitId = finance.Id, StartDate = D(2026, 3, 1) });
+        c.Review(moved, 2025, ReviewRating.ExceedsExpectations);
+        var report = await c.Load();
+
+        Assert.Equal([new UnitRatingRow("Ventas", 1, 4m)], report.RatingsByUnit(2025));
+    }
+
+    [Fact]
+    public async Task time_to_hire_never_negative_and_ignores_drafts()
+    {
+        var c = await Setup();
+        // Empleado que ya trabajaba, vinculado después a una búsqueda abierta más tarde
+        var existing = c.Hire(D(2026, 2, 10));
+        c.Apply(c.Requisition(D(2026, 3, 1)), D(2026, 3, 2), JobApplicationStatus.Hired, hired: existing.Id);
+        // Contratado desde reclutamiento que sigue en borrador
+        var draft = c.Hire(D(2026, 4, 1), EmployeeStatus.Draft);
+        c.Apply(c.Requisition(D(2026, 3, 1)), D(2026, 3, 2), JobApplicationStatus.Hired, hired: draft.Id);
+        var report = await c.Load();
+
+        Assert.Empty(report.TimeToHire(D(2026, 1, 1), D(2026, 12, 31)));
+    }
+
+    [Fact]
     public async Task missing_reviews_only_for_employees_active_at_year_end()
     {
         var c = await Setup();

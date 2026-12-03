@@ -46,9 +46,10 @@ public sealed class RecruitmentReport
         _units = units;
     }
 
-    public static async Task<RecruitmentReport> LoadAsync(ApplicationDbContext db, Guid tenantId)
+    /// <param name="headcount">Foto de dotación ya cargada por la página (evita cargarla de nuevo).</param>
+    public static async Task<RecruitmentReport> LoadAsync(ApplicationDbContext db, Guid tenantId, HeadcountReport? headcount = null)
     {
-        var headcount = await HeadcountReport.LoadAsync(db, tenantId);
+        headcount ??= await HeadcountReport.LoadAsync(db, tenantId);
         var requisitions = await db.JobRequisitions.AsNoTracking().Where(r => r.TenantId == tenantId && !r.IsDeleted).ToListAsync();
         var sources = await db.Candidates.AsNoTracking().Where(c => c.TenantId == tenantId && !c.IsDeleted)
             .ToDictionaryAsync(c => c.Id, c => c.Source);
@@ -89,8 +90,9 @@ public sealed class RecruitmentReport
             if (a.HiredEmployeeId is not Guid employeeId || !_employees.TryGetValue(employeeId, out var e)) continue;
             if (!requisitions.TryGetValue(a.JobRequisitionId, out var r)) continue;
             var open = r.OpenDate!.Value;
-            // El ingreso que corresponde a esta búsqueda: el primero desde su apertura (contempla reingresos)
-            var hire = _headcount.PeriodsOf(employeeId).Select(p => (DateOnly?)p.Start).FirstOrDefault(s => s >= open) ?? e.HireDate;
+            // El ingreso que corresponde a esta búsqueda: el primero desde su apertura (contempla reingresos).
+            // Sin ingreso posterior (empleado vinculado que ya trabajaba, o borrador sin períodos) no hay tiempo que medir.
+            var hire = _headcount.PeriodsOf(employeeId).Select(p => (DateOnly?)p.Start).FirstOrDefault(s => s >= open);
             if (hire is not DateOnly h || h < from || h > to) continue;
             rows.Add(new TimeToHireRow(r.RequisitionNumber, r.Title, Name(_positions, r.JobPositionId), Name(_units, r.OrganizationUnitId),
                 e.EmployeeNumber, $"{e.FirstName} {e.LastName}", open, h, h.DayNumber - open.DayNumber));
@@ -147,7 +149,7 @@ public sealed class RecruitmentReport
     /// <summary>Promedio de calificación (1 a 5) por área del empleado.</summary>
     public IReadOnlyList<UnitRatingRow> RatingsByUnit(int year)
         => Final(year)
-            .GroupBy(r => _employees.TryGetValue(r.EmployeeId, out var e) ? Name(_units, e.OrganizationUnitId) : Unassigned)
+            .GroupBy(r => _headcount.UnitAt(r.EmployeeId, YearEnd(year)))
             .Select(g => new UnitRatingRow(g.Key, g.Count(), Math.Round((decimal)g.Average(r => (int)r.OverallRating), 2)))
             .OrderByDescending(r => r.Average).ThenBy(r => r.Unit)
             .ToList();
@@ -164,10 +166,8 @@ public sealed class RecruitmentReport
     /// <summary>Activos al cierre del año (o hoy, si es el año en curso) sin ninguna evaluación de ese año.</summary>
     public IReadOnlyList<MissingReviewRow> MissingReviews(int year)
     {
-        var dec31 = new DateOnly(year, 12, 31);
-        var today = DateOnly.FromDateTime(DateTime.Today);
         var reviewed = _reviews.Where(r => r.PeriodYear == year).Select(r => r.EmployeeId).ToHashSet();
-        return _headcount.Active(dec31 < today ? dec31 : today, HeadcountFilter.None)
+        return _headcount.Active(YearEnd(year), HeadcountFilter.None)
             .Where(a => !reviewed.Contains(a.EmployeeId))
             .Select(a => new MissingReviewRow(a.EmployeeNumber, a.Name, a.Unit, a.Position))
             .ToList();
@@ -177,6 +177,14 @@ public sealed class RecruitmentReport
 
     private IEnumerable<(JobApplication Application, CandidateSource Source)> InPeriod(DateOnly from, DateOnly to)
         => _applications.Where(a => a.Application.ApplicationDate >= from && a.Application.ApplicationDate <= to);
+
+    /// <summary>Cierre del año, o hoy si es el año en curso.</summary>
+    private static DateOnly YearEnd(int year)
+    {
+        var dec31 = new DateOnly(year, 12, 31);
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return dec31 < today ? dec31 : today;
+    }
 
     private IEnumerable<PerformanceReview> Final(int year) => _reviews.Where(r => r.PeriodYear == year && r.Status != ReviewStatus.Draft);
 
