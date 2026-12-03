@@ -21,6 +21,13 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Los tests de integración (tests/HumanFlow.IntegrationTests) crean una base descartable en LocalDB,
+      # que el runner no trae instalado. Acción fijada al commit del tag v2.
+      - name: Install SQL Server LocalDB
+        uses: potatoqualitee/mssqlsuite@bc850f242e5fe551e36cea6fa4bed608c58fa489 # v2
+        with:
+          install: localdb
+
       - name: Restore
         run: dotnet restore HumanFlow.slnx
 

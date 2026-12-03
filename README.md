@@ -20,7 +20,8 @@ src/
   HumanFlow.Domain/          Entidades, enums y reglas puras (LCT, feriados, lugares de trabajo...)
   HumanFlow.Web/             Blazor Server: páginas, DbContext, migraciones, servicios (Data/*Service.cs)
 tests/
-  HumanFlow.Tests/           Pruebas unitarias
+  HumanFlow.Tests/             Pruebas unitarias (sin base o con EF en memoria)
+  HumanFlow.IntegrationTests/  Pruebas contra SQL Server real: migraciones, Row-Level Security, numeración
 docs/                        Specs y planes de implementación
 ```
 
@@ -82,6 +83,8 @@ La base de datos, las migraciones pendientes y los datos demo (tenant, países/c
 ```bash
 dotnet test
 ```
+
+Las pruebas de integración crean una base descartable (`HumanFlow_IT_<guid>`) en LocalDB, le aplican todas las migraciones y la borran al terminar. Para usar otro servidor, definí la variable `HUMANFLOW_TEST_SQL` con una cadena de conexión (sin base: la crea la prueba). Verifican, entre otras cosas, que toda tabla con `TenantId` esté cubierta por la política de Row-Level Security: al agregar una tabla por tenant, sumala a `rls.TenantIsolation` en su migración.
 
 ## Convenciones técnicas
 
