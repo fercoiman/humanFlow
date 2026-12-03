@@ -4,6 +4,7 @@
     <Project Path="src/HumanFlow.Web/HumanFlow.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/HumanFlow.ComponentTests/HumanFlow.ComponentTests.csproj" />
     <Project Path="tests/HumanFlow.IntegrationTests/HumanFlow.IntegrationTests.csproj" />
     <Project Path="tests/HumanFlow.Tests/HumanFlow.Tests.csproj" />
   </Folder>

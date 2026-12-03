@@ -22,6 +22,7 @@ src/
 tests/
   HumanFlow.Tests/             Pruebas unitarias (sin base o con EF en memoria)
   HumanFlow.IntegrationTests/  Pruebas contra SQL Server real: migraciones, Row-Level Security, numeración
+  HumanFlow.ComponentTests/    Pruebas de pantallas con bUnit (permisos, validaciones, flujos)
 docs/                        Specs y planes de implementación
 ```
 
@@ -85,6 +86,8 @@ dotnet test
 ```
 
 Las pruebas de integración crean una base descartable (`HumanFlow_IT_<guid>`) en LocalDB, le aplican todas las migraciones y la borran al terminar. Para usar otro servidor, definí la variable `HUMANFLOW_TEST_SQL` con una cadena de conexión (sin base: la crea la prueba). Verifican, entre otras cosas, que toda tabla con `TenantId` esté cubierta por la política de Row-Level Security: al agregar una tabla por tenant, sumala a `rls.TenantIsolation` en su migración.
+
+Las pruebas de pantallas (bUnit) renderizan cada componente con una base en memoria y un usuario real cuyos permisos salen de la base (rol → permisos), igual que en la app. Base común: `ComponentTestBase` (`SignInWith(país, permisos...)`, `Revoke(permiso)`, `NewDb()`).
 
 ## Convenciones técnicas
 
