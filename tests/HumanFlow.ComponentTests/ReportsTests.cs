@@ -134,6 +134,18 @@ public sealed class ReportsTests : ComponentTestBase
     }
 
     [Fact]
+    public void vacation_tab_explains_each_country_rule()
+    {
+        SignInWith("AR", Permissions.ReportsRead);
+        Seed();
+
+        var cut = RenderTab("Vacaciones");
+
+        cut.WaitForAssertion(() => Assert.Contains("Uruguay (Ley 12.590)", cut.Markup));
+        Assert.DoesNotContain("Corresponden según la ley de Argentina", cut.Markup);
+    }
+
+    [Fact]
     public void absenteeism_tab_renders_without_leaves()
     {
         SignInWith("AR", Permissions.ReportsRead);

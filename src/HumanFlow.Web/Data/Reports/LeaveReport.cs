@@ -10,7 +10,7 @@ namespace HumanFlow.Web.Data.Reports;
 public sealed record AbsenceRow(Guid EmployeeId, string EmployeeNumber, string Name, string Unit, string Workplace,
     LeaveType Type, string TypeLabel, DateOnly Start, DateOnly? Return, int WorkingDaysInPeriod);
 
-/// <summary>Saldo de vacaciones en días corridos. <c>Entitled</c>/<c>Pending</c> null = sin regla legal cargada para su país.</summary>
+/// <summary>Saldo de vacaciones según la ley del país del empleado (AR: días corridos; UY: sin domingos ni feriados). <c>Entitled</c>/<c>Pending</c> null = sin regla legal cargada para su país.</summary>
 public sealed record VacationBalanceRow(Guid EmployeeId, string EmployeeNumber, string Name, string Unit, string Workplace,
     string Seniority, int? Entitled, int Taken, int? Pending);
 

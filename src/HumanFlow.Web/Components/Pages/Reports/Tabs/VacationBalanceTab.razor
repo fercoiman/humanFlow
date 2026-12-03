@@ -1,5 +1,5 @@
 @using HumanFlow.Domain.Labor
-@* Saldo de vacaciones (días corridos) por período vacacional *@
+@* Saldo de vacaciones por período, según la ley del país de cada empleado *@
 <div class="hf-section mb-4">
     <div class="hf-add-form">
         <div class="hf-form-grid">
@@ -11,8 +11,10 @@
             </div>
         </div>
         <p class="hf-text-xs text-muted hf-mt-075 mb-0">
-            Días corridos. Corresponden según la ley de Argentina (antigüedad al 31/12) más los días adicionales del convenio.
-            Para empleados regidos por otro país todavía no hay regla cargada: se muestran solo los días tomados.
+            Según la ley del país de cada empleado, más los días adicionales del convenio.
+            Argentina (LCT): días corridos del período vacacional, antigüedad al 31/12.
+            Uruguay (Ley 12.590): licencia generada en el año elegido, que se goza al año siguiente; días sin domingos ni feriados.
+            Para otros países no hay regla cargada: se muestran solo los días tomados.
         </p>
     </div>
 </div>
@@ -78,7 +80,7 @@
 
     private Task Export()
     {
-        var bytes = ReportExport.ToXlsx("Vacaciones", $"Saldo de vacaciones · período {_year} (días corridos)",
+        var bytes = ReportExport.ToXlsx("Vacaciones", $"Saldo de vacaciones · período {_year} (AR: días corridos; UY: días sin domingos ni feriados)",
             ["Legajo", "Nombre", "Área", "Lugar de trabajo", "Antigüedad", "Corresponden", "Tomados", "Pendientes"],
             Leaves.VacationBalances(_year).Select(r => (IReadOnlyList<object?>)[r.EmployeeNumber, r.Name, r.Unit, r.Workplace, r.Seniority,
                 r.Entitled is int e ? e : NoRule, r.Taken, r.Pending is int p ? p : NoRule]));
