@@ -1,0 +1,563 @@
+@* Pestaña Licencias: alta, reincorporación, corrección y anulación de licencias, con las advertencias
+   de la ley laboral del lugar donde trabaja el empleado (Argentina: LCT 20.744). *@
+
+<div class="hf-section">
+    <div class="hf-section-header">
+        <h2 class="hf-section-title">Licencias</h2>
+    </div>
+    @if (_appliesLct && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
+    {
+        <div class="hf-legal-hint" style="margin-bottom:.75rem">
+            @VacationBalanceText(ArgentinaLct.DefaultVacationYear(DateOnly.FromDateTime(DateTime.Today)), null)
+        </div>
+    }
+
+    @{ var openLeave = Leaves.FirstOrDefault(l => LeaveText.StateOf(l) == LeaveState.InProgress); }
+    @if (!Can(Permissions.LeavesManage))
+    {
+    }
+    else if (Employee.Status == EmployeeStatus.OnLeave && openLeave is not null)
+    {
+        <div class="hf-termination-panel" style="margin-bottom:1rem">
+            <div style="font-size:.875rem;margin-bottom:.75rem">
+                De licencia por <strong>@LeaveText.TypeName(openLeave.Type)</strong> desde el @openLeave.StartDate.ToString("dd/MM/yyyy")
+                @if (openLeave.ExpectedReturnDate is DateOnly exp)
+                {
+                    <span> · reincorporación prevista el @exp.ToString("dd/MM/yyyy")</span>
+                }
+                @if (_appliesLct && openLeave.Type == LeaveType.Sickness)
+                {
+                    <div class="hf-legal-hint">
+                        Período pago (LCT art. 208) hasta el @ArgentinaLct.SicknessPaidUntil(Employee.EffectiveSeniorityDate, openLeave.StartDate, Employee.HasFamilyDependents).ToString("dd/MM/yyyy").
+                    </div>
+                }
+            </div>
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Fecha de reincorporación <span style="color:var(--color-destructive)">*</span></label>
+                    <HfInputDate TValue="DateOnly" @bind-Value="_returnDate" class="form-control form-control-sm" />
+                </div>
+                @if (!string.IsNullOrEmpty(_returnError))
+                {
+                    <div class="hf-alert-error hf-form-grid-full">@_returnError</div>
+                }
+            </div>
+            <div class="hf-form-actions" style="margin-top:.75rem">
+                <button class="btn btn-primary btn-sm" @onclick="SaveLeaveReturn">Registrar reincorporación</button>
+            </div>
+        </div>
+    }
+    @if (Can(Permissions.LeavesManage) && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave)
+    {
+        <div class="hf-termination-panel" style="margin-bottom:1rem">
+            <h3 class="hf-section-title" style="font-size:1rem">@(Employee.Status == EmployeeStatus.OnLeave ? "Programar otra licencia" : "Iniciar o programar licencia")</h3>
+            <div style="font-size:.8125rem;color:var(--color-foreground-muted);margin-bottom:.5rem">
+                Con fecha de inicio futura queda programada: el empleado pasa a Licencia automáticamente ese día.
+            </div>
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Tipo <span style="color:var(--color-destructive)">*</span></label>
+                    <InputSelect TValue="LeaveType" @bind-Value="_lf.Type" class="form-select form-select-sm">
+                        @foreach (var t in Enum.GetValues<LeaveType>())
+                        {
+                            <option value="@t">@LeaveText.TypeName(t)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                    <HfInputDate TValue="DateOnly" @bind-Value="_lf.StartDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Reincorporación prevista</label>
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_lf.ExpectedReturnDate" class="form-control form-control-sm" />
+                </div>
+                @LctFields(_lf, null)
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Notas</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_lf.Notes"></textarea>
+                </div>
+                @if (_leaveWarnings.Count > 0)
+                {
+                    <div class="hf-alert-warning">
+                        <strong>Advertencias de la Ley de Contrato de Trabajo</strong>
+                        <ul>
+                            @foreach (var w in _leaveWarnings) { <li>@w</li> }
+                        </ul>
+                        <label class="hf-field-label form-label">Motivo para registrarla igual (convenio, acuerdo de partes, etc.)</label>
+                        <input class="form-control form-control-sm" @bind="_leaveOverrideReason" @bind:event="oninput" />
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(_leaveError))
+                {
+                    <div class="hf-alert-error hf-form-grid-full">@_leaveError</div>
+                }
+            </div>
+            <div class="hf-form-actions" style="margin-top:.75rem">
+                <button class="btn btn-primary btn-sm" @onclick="() => StartLeave()">@(_lf.StartDate > DateOnly.FromDateTime(DateTime.Today) ? "Programar licencia" : "Iniciar licencia")</button>
+                @if (_leaveWarnings.Count > 0)
+                {
+                    <button class="btn btn-warning btn-sm" @onclick="() => StartLeave(force: true)">Registrar igual</button>
+                }
+            </div>
+        </div>
+    }
+    else if (Can(Permissions.LeavesManage))
+    {
+        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem;margin-bottom:1rem">
+            Solo se pueden registrar licencias para empleados activos.
+        </div>
+    }
+
+    @if (Leaves.Count == 0)
+    {
+        <div class="hf-section-body" style="color:var(--color-foreground-muted);font-size:.875rem">Sin licencias registradas.</div>
+    }
+    else
+    {
+        <table class="table table-sm align-middle">
+            <thead class="table-light">
+                <tr><th>Estado</th><th>Tipo</th><th>Desde</th><th>Reincorporación prevista</th><th>Reincorporación</th><th>Días</th><th>Notas</th><th style="width:150px"></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Leaves)
+                {
+                    <tr>
+                        <td><span class="@LeaveText.StateClass(LeaveText.StateOf(l))">@LeaveText.StateLabel(LeaveText.StateOf(l))</span></td>
+                        <td>@LeaveText.TypeName(l.Type)</td>
+                        <td>@l.StartDate.ToString("dd/MM/yyyy")</td>
+                        <td>@(l.ExpectedReturnDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td>
+                            @(l.ReturnDate?.ToString("dd/MM/yyyy") ?? "—")
+                        </td>
+                        <td>@LeaveDays(l)</td>
+                        <td style="color:var(--color-foreground-muted);font-size:.875rem">
+                            @l.Notes
+                            @if (!string.IsNullOrEmpty(l.ComplianceNote))
+                            {
+                                <div style="color:var(--color-warning)" title="@l.ComplianceNote">⚠ Excepción legal: @LeaveText.ComplianceReason(l.ComplianceNote)</div>
+                            }
+                        </td>
+                        <td>
+                            @if (CanEditLeaves)
+                            {
+                                <button class="btn btn-xs btn-outline-primary me-1" @onclick="() => StartEditLeave(l)">Editar</button>
+                                <button class="btn btn-xs btn-outline-danger" @onclick="() => _annulLeaveId = l.Id">Anular</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (_editLeaveId is not null)
+    {
+        <div class="hf-add-form" style="margin-top:1rem">
+            <div class="hf-add-form-title">Editar licencia</div>
+            <div class="hf-form-grid">
+                <div>
+                    <label class="hf-field-label form-label">Tipo</label>
+                    <InputSelect TValue="LeaveType" @bind-Value="_lef.Type" class="form-select form-select-sm">
+                        @foreach (var lt in Enum.GetValues<LeaveType>())
+                        {
+                            <option value="@lt">@LeaveText.TypeName(lt)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Desde <span style="color:var(--color-destructive)">*</span></label>
+                    <HfInputDate TValue="DateOnly" @bind-Value="_lef.StartDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Reincorporación prevista</label>
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_lef.ExpectedReturnDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                    <label class="hf-field-label form-label">Reincorporación (vacío = en curso)</label>
+                    <HfInputDate TValue="DateOnly?" @bind-Value="_lef.ReturnDate" class="form-control form-control-sm" />
+                </div>
+                @LctFields(_lef, _editLeaveId)
+                <div class="hf-form-grid-full">
+                    <label class="hf-field-label form-label">Notas</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_lef.Notes"></textarea>
+                </div>
+                @if (_editWarnings.Count > 0)
+                {
+                    <div class="hf-alert-warning">
+                        <strong>Advertencias de la Ley de Contrato de Trabajo</strong>
+                        <ul>
+                            @foreach (var w in _editWarnings) { <li>@w</li> }
+                        </ul>
+                        <label class="hf-field-label form-label">Motivo para guardarla igual (convenio, acuerdo de partes, etc.)</label>
+                        <input class="form-control form-control-sm" @bind="_editOverrideReason" @bind:event="oninput" />
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(_leaveEditError))
+                {
+                    <div class="hf-alert-error hf-form-grid-full">@_leaveEditError</div>
+                }
+            </div>
+            <div class="hf-form-actions" style="margin-top:.75rem">
+                <button class="btn btn-primary btn-sm" @onclick="() => SaveLeaveEdit()">Guardar cambios</button>
+                @if (_editWarnings.Count > 0)
+                {
+                    <button class="btn btn-warning btn-sm" @onclick="() => SaveLeaveEdit(force: true)">Guardar igual</button>
+                }
+                <button class="btn-hf-secondary" @onclick="() => { _editLeaveId = null; _leaveEditError = null; _editWarnings = []; }">Cancelar</button>
+            </div>
+        </div>
+    }
+
+    @if (_annulLeaveId is not null)
+    {
+        var annul = Leaves.FirstOrDefault(x => x.Id == _annulLeaveId);
+        <div class="hf-delete-overlay">
+            <div class="hf-delete-box">
+                <p>¿Anular la licencia de <strong>@(annul is null ? "" : LeaveText.TypeName(annul.Type))</strong> desde el @annul?.StartDate.ToString("dd/MM/yyyy")? Queda registrada la anulación en el historial.</p>
+                <div class="d-flex gap-2 justify-content-end mt-3">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => _annulLeaveId = null">Cancelar</button>
+                    <button class="btn btn-sm btn-danger" @onclick="() => AnnulLeave(_annulLeaveId!.Value)">Anular</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<EmployeeLeave> Leaves { get; set; } = [];
+    /// <summary>Lugar de trabajo por fecha: define la ley laboral aplicable.</summary>
+    [Parameter] public EmployeeCalendar? Calendar { get; set; }
+    /// <summary>Feriados y fines de semana según el lugar del empleado en cada fecha.</summary>
+    [Parameter] public IReadOnlySet<DateOnly> NonWorkingDays { get; set; } = ArgentinaLct.NoHolidays;
+    [Parameter] public ConventionTerms Terms { get; set; } = ConventionTerms.Law;
+    /// <summary>Inicio de la relación laboral vigente (ingreso o último reingreso).</summary>
+    [Parameter] public DateOnly? EmploymentStart { get; set; }
+
+    private string? LawCountryAt(DateOnly date) => Calendar?.LawCountryAt(date);
+    private bool _appliesLct => LeaveCompliance.AppliesArgentineLaw(LawCountryAt(DateOnly.FromDateTime(DateTime.Today)));
+
+    private LeaveForm _lf = new();
+    private string? _leaveError;
+    private DateOnly _returnDate = DateOnly.FromDateTime(DateTime.Today);
+    private string? _returnError;
+    private Guid? _editLeaveId;
+    private LeaveEditForm _lef = new();
+    private string? _leaveEditError;
+    private Guid? _annulLeaveId;
+    private IReadOnlyList<string> _leaveWarnings = [];
+    private string? _leaveOverrideReason;
+    private IReadOnlyList<string> _editWarnings = [];
+    private string? _editOverrideReason;
+
+    private List<LeaveRecord> OtherLeaveRecords(Guid? excludeId)
+        => Leaves.Where(l => l.Id != excludeId)
+                  .Select(l => new LeaveRecord(l.Type, l.StartDate, l.ReturnDate ?? l.ExpectedReturnDate, l.VacationYear))
+                  .ToList();
+
+    private async Task StartLeave(bool force = false)
+    {
+        if (!await AllowedAsync(Permissions.LeavesManage)) { _leaveError = NoPermission; return; }
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        _leaveError = EmploymentLifecycle.ValidateLeaveStart(Employee.Status, _lf.StartDate, _lf.ExpectedReturnDate,
+            EmploymentStart, today, Leaves.Select(LeaveText.Span));
+        if (_leaveError is not null) return;
+
+        // Ley laboral: solo advierte; para registrar igual hace falta un motivo
+        _leaveWarnings = LctWarnings(_lf, isNew: true, excludeId: null, returnDate: null);
+        if (_leaveWarnings.Count > 0 && !force) return;
+        if (_leaveWarnings.Count > 0 && string.IsNullOrWhiteSpace(_leaveOverrideReason))
+        {
+            _leaveError = "Indique el motivo para registrar la licencia a pesar de las advertencias.";
+            return;
+        }
+
+        var emp = await DbContext.Employees.FindAsync(Employee.Id);
+        if (emp is null) return;
+        DbContext.EmployeeLeaves.Add(new EmployeeLeave
+        {
+            TenantId           = emp.TenantId,
+            EmployeeId         = emp.Id,
+            Type               = _lf.Type,
+            StartDate          = _lf.StartDate,
+            ExpectedReturnDate = _lf.ExpectedReturnDate,
+            Notes              = string.IsNullOrWhiteSpace(_lf.Notes) ? null : _lf.Notes.Trim(),
+            Relation           = _lf.Type == LeaveType.Bereavement ? _lf.Relation : null,
+            ExpectedBirthDate  = _lf.Type == LeaveType.Maternity ? _lf.ExpectedBirthDate : null,
+            VacationYear       = _lf.Type == LeaveType.Vacation ? _lf.VacationYear : null,
+            ComplianceNote     = LeaveText.ComplianceText(_leaveOverrideReason, _leaveWarnings)
+        });
+        // Programada: el empleado sigue activo hasta la fecha de inicio (LeaveScheduler)
+        if (_lf.StartDate <= today) emp.Status = EmployeeStatus.OnLeave;
+        emp.UpdatedAt = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _lf = new();
+        _leaveWarnings = [];
+        _leaveOverrideReason = null;
+        await ReloadAsync();
+    }
+
+    private async Task SaveLeaveReturn()
+    {
+        if (!await AllowedAsync(Permissions.LeavesManage)) { _leaveError = NoPermission; return; }
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var leave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.EmployeeId == Employee.Id && l.ReturnDate == null && l.StartDate <= today && !l.IsDeleted);
+        if (leave is null) { _returnError = "No hay una licencia en curso."; return; }
+
+        var nextScheduled = Leaves.Where(l => LeaveText.StateOf(l) == LeaveState.Scheduled)
+            .Select(l => (DateOnly?)l.StartDate).Min();
+        _returnError = EmploymentLifecycle.ValidateLeaveReturn(Employee.Status, leave.StartDate, _returnDate, today, nextScheduled);
+        if (_returnError is not null) return;
+
+        var emp = await DbContext.Employees.FindAsync(Employee.Id);
+        if (emp is null) return;
+        leave.ReturnDate = _returnDate;
+        leave.UpdatedAt  = DateTimeOffset.UtcNow;
+        emp.Status       = EmployeeStatus.Active;
+        emp.UpdatedAt    = DateTimeOffset.UtcNow;
+        await DbContext.SaveChangesAsync();
+        _returnDate = DateOnly.FromDateTime(DateTime.Today);
+        await ReloadAsync();
+    }
+
+    private void StartEditLeave(EmployeeLeave l)
+    {
+        _leaveEditError = null;
+        _editLeaveId = l.Id;
+        _lef = new LeaveEditForm
+        {
+            Type = l.Type, StartDate = l.StartDate, ExpectedReturnDate = l.ExpectedReturnDate,
+            ReturnDate = l.ReturnDate, Notes = l.Notes,
+            Relation = l.Relation, ExpectedBirthDate = l.ExpectedBirthDate, VacationYear = l.VacationYear
+        };
+        _editWarnings = [];
+        _editOverrideReason = LeaveText.ComplianceReason(l.ComplianceNote);
+    }
+
+    private async Task SaveLeaveEdit(bool force = false)
+    {
+        if (!await AllowedAsync(Permissions.LeavesManage)) { _leaveError = NoPermission; return; }
+        var leave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.Id == _editLeaveId && l.EmployeeId == Employee.Id && !l.IsDeleted);
+        var emp = await DbContext.Employees.FindAsync(Employee.Id);
+        if (leave is null || emp is null) { _leaveEditError = "La licencia ya no existe."; return; }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var isOpenNow = LeaveText.StateOf(leave) == LeaveState.InProgress;
+        _leaveEditError = EmploymentLifecycle.ValidateLeaveEdit(emp.Status, isOpenNow, _lef.StartDate, _lef.ExpectedReturnDate,
+            _lef.ReturnDate, EmploymentStart, today,
+            Leaves.Where(x => x.Id != leave.Id).Select(LeaveText.Span));
+        if (_leaveEditError is not null) return;
+
+        _editWarnings = LctWarnings(_lef, isNew: false, excludeId: leave.Id, returnDate: _lef.ReturnDate);
+        if (_editWarnings.Count > 0 && !force) return;
+        if (_editWarnings.Count > 0 && string.IsNullOrWhiteSpace(_editOverrideReason))
+        {
+            _leaveEditError = "Indique el motivo para guardar la licencia a pesar de las advertencias.";
+            return;
+        }
+
+        var before = LeaveText.Summary(leave.Type, leave.StartDate, leave.ReturnDate);
+        leave.Type               = _lef.Type;
+        leave.StartDate          = _lef.StartDate;
+        leave.ExpectedReturnDate = _lef.ExpectedReturnDate;
+        leave.ReturnDate         = _lef.ReturnDate;
+        leave.Notes              = string.IsNullOrWhiteSpace(_lef.Notes) ? null : _lef.Notes.Trim();
+        leave.Relation           = _lef.Type == LeaveType.Bereavement ? _lef.Relation : null;
+        leave.ExpectedBirthDate  = _lef.Type == LeaveType.Maternity ? _lef.ExpectedBirthDate : null;
+        leave.VacationYear       = _lef.Type == LeaveType.Vacation ? _lef.VacationYear : null;
+        leave.ComplianceNote     = LeaveText.ComplianceText(_editOverrideReason, _editWarnings);
+        leave.UpdatedAt          = DateTimeOffset.UtcNow;
+
+        // El estado del empleado acompaña a la licencia en curso
+        var nowInProgress = LeaveText.StateOf(leave) == LeaveState.InProgress;
+        if (isOpenNow && !nowInProgress && emp.Status == EmployeeStatus.OnLeave) emp.Status = EmployeeStatus.Active;
+        if (!isOpenNow && nowInProgress) emp.Status = EmployeeStatus.OnLeave;
+        emp.UpdatedAt = DateTimeOffset.UtcNow;
+
+        AddEvent(EmployeeEventTypes.LeaveEdited, "Licencia corregida",
+            $"Antes: {before}. Ahora: {LeaveText.Summary(leave.Type, leave.StartDate, leave.ReturnDate)}.", DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        _editLeaveId = null;
+        _editWarnings = [];
+        await ReloadAsync();
+    }
+
+    private async Task AnnulLeave(Guid leaveId)
+    {
+        _annulLeaveId = null;
+        if (!await AllowedAsync(Permissions.LeavesManage)) { _leaveError = NoPermission; return; }
+        var leave = await DbContext.EmployeeLeaves
+            .FirstOrDefaultAsync(l => l.Id == leaveId && l.EmployeeId == Employee.Id && !l.IsDeleted);
+        var emp = await DbContext.Employees.FindAsync(Employee.Id);
+        if (leave is null || emp is null) return;
+        if (emp.Status is not (EmployeeStatus.Active or EmployeeStatus.OnLeave))
+        {
+            _leaveError = "Solo se pueden anular licencias de empleados activos o de licencia.";
+            return;
+        }
+
+        leave.IsDeleted = true;
+        leave.UpdatedAt = DateTimeOffset.UtcNow;
+        if (LeaveText.StateOf(leave) == LeaveState.InProgress && emp.Status == EmployeeStatus.OnLeave)
+        {
+            emp.Status    = EmployeeStatus.Active;
+            emp.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+        AddEvent(EmployeeEventTypes.LeaveAnnulled, "Licencia anulada",
+            LeaveText.Summary(leave.Type, leave.StartDate, leave.ReturnDate), DateTimeOffset.UtcNow);
+        await DbContext.SaveChangesAsync();
+        await ReloadAsync();
+    }
+
+    private IReadOnlyList<string> LctWarnings(ILeaveFields f, bool isNew, Guid? excludeId, DateOnly? returnDate)
+        => LeaveCompliance.Warnings(LawCountryAt(f.StartDate), new LeaveContext
+        {
+            Type                = f.Type,
+            Start               = f.StartDate,
+            ExpectedReturn      = f.ExpectedReturnDate,
+            Return              = returnDate,
+            Relation            = f.Type == LeaveType.Bereavement ? f.Relation : null,
+            ExpectedBirthDate   = f.Type == LeaveType.Maternity ? f.ExpectedBirthDate : null,
+            VacationYear        = f.Type == LeaveType.Vacation ? f.VacationYear : null,
+            IsNew               = isNew,
+            Today               = DateOnly.FromDateTime(DateTime.Today),
+            SeniorityDate       = Employee.EffectiveSeniorityDate,
+            EmploymentStart     = EmploymentStart,
+            HasFamilyDependents = Employee.HasFamilyDependents,
+            Others              = OtherLeaveRecords(excludeId),
+            NonWorkingDays      = NonWorkingDays,
+            Terms               = Terms
+        });
+
+    private string VacationBalanceText(int year, Guid? excludeId)
+    {
+        var entitled = ArgentinaLct.VacationEntitlement(Employee.EffectiveSeniorityDate, EmploymentStart, year, NonWorkingDays, Terms.ExtraVacationDays);
+        var taken = ArgentinaLct.VacationDaysTaken(OtherLeaveRecords(excludeId), year);
+        var basis = Terms.ExtraVacationDays > 0 && !ArgentinaLct.WorkedLessThanHalfYear(EmploymentStart, year, NonWorkingDays)
+            ? $"LCT art. 150 más {LeaveText.Days(Terms.ExtraVacationDays)} del {Terms.Label}"
+            : "LCT art. 150";
+        return $"Vacaciones del período {year}: corresponden {LeaveText.Days(entitled)}, tomados {taken}, disponibles {Math.Max(0, entitled - taken)} ({basis}).";
+    }
+
+    /// <summary>Lo que fija la ley para el tipo elegido, como ayuda al cargar.</summary>
+    private string? LegalHint(ILeaveFields f, Guid? excludeId)
+    {
+        if (!_appliesLct || Employee is null) return null;
+        switch (f.Type)
+        {
+            case LeaveType.Vacation:
+                return VacationBalanceText(f.VacationYear ?? ArgentinaLct.DefaultVacationYear(f.StartDate), excludeId);
+            case LeaveType.Sickness:
+                var months = ArgentinaLct.SicknessPaidMonths(Employee.EffectiveSeniorityDate, f.StartDate, Employee.HasFamilyDependents);
+                return $"Período pago por enfermedad inculpable: {months} meses, hasta el {f.StartDate.AddMonths(months):dd/MM/yyyy}"
+                     + (Employee.HasFamilyDependents ? " (con cargas de familia)" : "") + " (LCT art. 208).";
+        }
+        if (ArgentinaLct.EntitledDays(f.Type, f.Relation, Terms) is not int days) return null;
+        var article = f.Type == LeaveType.Maternity ? "art. 177" : "art. 158";
+        var byConvention = days != ArgentinaLct.LegalDays(f.Type, f.Relation);
+        return $"Por {(byConvention ? Terms.Label : "ley")} corresponden {LeaveText.Days(days)} corridos: reincorporación el {f.StartDate.AddDays(days):dd/MM/yyyy}"
+             + (byConvention ? $" (ley: {ArgentinaLct.LegalDays(f.Type, f.Relation)}, {article})." : $" (LCT {article}).");
+    }
+
+    private DateOnly? SuggestedReturn(ILeaveFields f)
+        => _appliesLct && ArgentinaLct.EntitledDays(f.Type, f.Relation, Terms) is int d ? f.StartDate.AddDays(d) : null;
+
+    private RenderFragment LctFields(ILeaveFields f, Guid? excludeId) => @<text>
+        @if (_appliesLct && f.Type == LeaveType.Bereavement)
+        {
+            <div>
+                <label class="hf-field-label form-label">Parentesco</label>
+                <InputSelect TValue="BereavementRelation?" @bind-Value="f.Relation" class="form-select form-select-sm">
+                    <option value="">— Seleccione —</option>
+                    @foreach (var r in Enum.GetValues<BereavementRelation>())
+                    {
+                        <option value="@r">@LeaveText.RelationName(r)</option>
+                    }
+                </InputSelect>
+            </div>
+        }
+        @if (_appliesLct && f.Type == LeaveType.Maternity)
+        {
+            <div>
+                <label class="hf-field-label form-label">Fecha probable de parto</label>
+                <HfInputDate TValue="DateOnly?" @bind-Value="f.ExpectedBirthDate" class="form-control form-control-sm" />
+            </div>
+        }
+        @if (_appliesLct && f.Type == LeaveType.Vacation)
+        {
+            var defaultYear = ArgentinaLct.DefaultVacationYear(f.StartDate);
+            <div>
+                <label class="hf-field-label form-label">Período vacacional</label>
+                <InputSelect TValue="int?" @bind-Value="f.VacationYear" class="form-select form-select-sm">
+                    <option value="">Según la fecha de inicio (@defaultYear)</option>
+                    @for (var y = defaultYear - 1; y <= defaultYear + 1; y++)
+                    {
+                        <option value="@y">@y</option>
+                    }
+                </InputSelect>
+            </div>
+        }
+        @if (LegalHint(f, excludeId) is string hint)
+        {
+            var suggested = SuggestedReturn(f);
+            <div class="hf-legal-hint">
+                @hint
+                @if (suggested is DateOnly s && f.ExpectedReturnDate != s)
+                {
+                    <button type="button" class="btn btn-xs btn-outline-secondary ms-2" @onclick="() => f.ExpectedReturnDate = s">Usar esa fecha</button>
+                }
+            </div>
+        }
+    </text>;
+
+    /// <summary>Días corridos y hábiles (sin sábados, domingos ni feriados del lugar del empleado). La reincorporación es el primer día fuera de la licencia.</summary>
+    private string LeaveDays(EmployeeLeave l)
+    {
+        string Both(DateOnly returnDay)
+            => $"{returnDay.DayNumber - l.StartDate.DayNumber} días corridos · {ArgentinaLct.CountWorkingDays(l.StartDate, returnDay, NonWorkingDays)} días hábiles";
+        if (LeaveText.StateOf(l) == LeaveState.Scheduled)
+            return l.ExpectedReturnDate is DateOnly exp ? $"{Both(exp)} (previstos)" : "—";
+        if (l.ReturnDate is DateOnly ret) return Both(ret);
+        var days = DateOnly.FromDateTime(DateTime.Today).DayNumber - l.StartDate.DayNumber;
+        return $"{days} (en curso)";
+    }
+
+    private bool CanEditLeaves => Can(Permissions.LeavesManage)
+        && Employee.Status is EmployeeStatus.Active or EmployeeStatus.OnLeave;
+
+    private sealed class LeaveEditForm : ILeaveFields
+    {
+        public LeaveType Type { get; set; }
+        public DateOnly StartDate { get; set; }
+        public DateOnly? ExpectedReturnDate { get; set; }
+        public DateOnly? ReturnDate { get; set; }
+        public string? Notes { get; set; }
+        public BereavementRelation? Relation { get; set; }
+        public DateOnly? ExpectedBirthDate { get; set; }
+        public int? VacationYear { get; set; }
+    }
+
+    private sealed class LeaveForm : ILeaveFields
+    {
+        public LeaveType Type { get; set; } = LeaveType.Vacation;
+        public DateOnly StartDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+        public DateOnly? ExpectedReturnDate { get; set; }
+        public string? Notes { get; set; }
+        public BereavementRelation? Relation { get; set; }
+        public DateOnly? ExpectedBirthDate { get; set; }
+        public int? VacationYear { get; set; }
+    }
+
+    /// <summary>Campos comunes al alta y a la edición de licencias, usados por los controles legales.</summary>
+    private interface ILeaveFields
+    {
+        LeaveType Type { get; }
+        DateOnly StartDate { get; }
+        DateOnly? ExpectedReturnDate { get; set; }
+        BereavementRelation? Relation { get; set; }
+        DateOnly? ExpectedBirthDate { get; set; }
+        int? VacationYear { get; set; }
+    }
+}
