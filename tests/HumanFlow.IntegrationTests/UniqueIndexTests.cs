@@ -78,4 +78,28 @@ public sealed class UniqueIndexTests(SqlServerFixture sql)
 
         Assert.Equal(1, await again.Holidays.CountAsync(h => h.Date == date && !h.IsDeleted));
     }
+
+    [Fact]
+    public async Task an_employee_can_be_terminated_again_after_rehire()
+    {
+        // Reingreso = mismo legajo: la segunda baja no puede chocar con la primera
+        var employee = SqlServerFixture.NewEmployee(sql.TenantA, SqlServerFixture.NewMarker());
+        await using var db = sql.NewContext(sql.TenantA);
+        db.Employees.Add(employee);
+        db.TerminationRecords.Add(new HumanFlow.Domain.Employees.TerminationRecord
+        {
+            TenantId = sql.TenantA, EmployeeId = employee.Id, ExitDate = new DateOnly(2025, 3, 31),
+            ExitType = HumanFlow.Domain.Employees.ExitType.Voluntary
+        });
+        await db.SaveChangesAsync();
+
+        db.TerminationRecords.Add(new HumanFlow.Domain.Employees.TerminationRecord
+        {
+            TenantId = sql.TenantA, EmployeeId = employee.Id, ExitDate = new DateOnly(2026, 6, 30),
+            ExitType = HumanFlow.Domain.Employees.ExitType.Involuntary
+        });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(2, await db.TerminationRecords.CountAsync(t => t.EmployeeId == employee.Id));
+    }
 }
